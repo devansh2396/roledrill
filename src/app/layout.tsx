@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Inter, JetBrains_Mono } from 'next/font/google';
 import Script from 'next/script';
 import './globals.css';
+import { PostHogProvider } from '@/components/PostHogProvider';
 import { getCanonicalBaseUrl, SITE_CONFIG } from '@/lib/site';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
@@ -54,6 +55,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={`${inter.variable} ${mono.variable}`}>
       <body className="min-h-screen bg-[#070b14] text-slate-50 font-sans antialiased">
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+        <PostHogProvider />
         {SITE_CONFIG.paddle.clientToken ? (
           <Script src="https://cdn.paddle.com/paddle/v2/paddle.js" strategy="afterInteractive" />
         ) : null}

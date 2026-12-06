@@ -3,6 +3,7 @@
 import Script from 'next/script';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Mic, Play, RotateCcw, ShieldCheck, Square, Volume2 } from 'lucide-react';
+import { captureEvent } from '@/lib/posthog';
 import { BEHAVIORAL_RUBRICS, getRubricById, type BehavioralRubric } from '@/lib/rubrics';
 import { SITE_CONFIG } from '@/lib/site';
 import { analyzeInterviewTranscript, type TranscriptAnalysis } from '@/lib/telemetry';
@@ -183,6 +184,15 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
       }
       const data = (await res.json()) as EvaluationResponse;
       setEvalResult(data);
+      captureEvent('roledrill_drill_scored', {
+        rubricId: rubric.id,
+        turn: nextTurn,
+        score: data.score,
+        verdict: data.verdict,
+        evaluatorMode: data.evaluatorMode,
+        wordCount: data.telemetry.wordCount,
+        fillerRatePerMin: data.telemetry.fillerRatePerMin,
+      });
       setStatusMessage(
         data.evaluatorMode === 'gemini'
           ? 'Bar-Raiser Gemini 2.5 Flash evaluation complete.'
@@ -266,6 +276,14 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
     setPauseGapsMs([]);
     setTranscript('');
 
+    const ua = navigator.userAgent;
+    const isIosOrWebView = /iPhone|iPad|iPod|FBAN|FBAV|Instagram|TikTok|BytedanceWebview|Musical_ly/i.test(ua);
+    captureEvent('roledrill_recording_started', {
+      rubricId: rubric.id,
+      turn: nextTurn,
+      isIosOrWebView,
+    });
+
     const AudioContextCtor = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (AudioContextCtor) {
       const ctx = new AudioContextCtor();
@@ -278,8 +296,6 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
       tickSilenceMonitor();
     }
 
-    const ua = navigator.userAgent;
-    const isIosOrWebView = /iPhone|iPad|iPod|FBAN|FBAV|Instagram|TikTok|BytedanceWebview|Musical_ly/i.test(ua);
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 
     if (typeof MediaRecorder !== 'undefined') {
@@ -407,7 +423,13 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
   }
 
   function handleCheckout(priceId: string, label: string) {
-    if (SITE_CONFIG.paddle.clientToken && priceId && window.Paddle?.Initialize && window.Paddle?.Checkout) {
+    const paddleReady = Boolean(SITE_CONFIG.paddle.clientToken && priceId && window.Paddle?.Initialize && window.Paddle?.Checkout);
+    captureEvent('roledrill_checkout_clicked', {
+      label,
+      priceIdConfigured: Boolean(priceId),
+      paddleReady,
+    });
+    if (paddleReady && window.Paddle?.Initialize && window.Paddle?.Checkout) {
       window.Paddle.Initialize({ token: SITE_CONFIG.paddle.clientToken });
       window.Paddle.Checkout.open({ items: [{ priceId, quantity: 1 }] });
       return;
@@ -651,6 +673,13 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
               <a
                 href={roastCardParams}
                 download={`roledrill-${rubric.id}-${displayScore}.png`}
+                onClick={() =>
+                  captureEvent('roledrill_roast_card_downloaded', {
+                    rubricId: rubric.id,
+                    score: displayScore,
+                    verdict: displayVerdict,
+                  })
+                }
                 className="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-semibold text-cyan-300 transition"
               >
                 <Download className="w-3.5 h-3.5" />

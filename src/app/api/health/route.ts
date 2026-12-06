@@ -14,6 +14,11 @@ export async function GET() {
     paddleConfigured: Boolean(
       process.env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN?.trim() && process.env.PADDLE_WEBHOOK_SECRET?.trim(),
     ),
+    paddlePricesConfigured: Boolean(
+      process.env.NEXT_PUBLIC_PADDLE_SPRINT_PRICE_ID?.trim() &&
+        process.env.NEXT_PUBLIC_PADDLE_COHORT_PRICE_ID?.trim(),
+    ),
+    posthogConfigured: Boolean(process.env.NEXT_PUBLIC_POSTHOG_KEY?.trim()),
     timestamp: new Date().toISOString(),
   });
 }
