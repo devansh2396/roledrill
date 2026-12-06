@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { signSprintPassToken, verifySprintPassToken } from '../src/lib/pass-token.ts';
 import { createSlidingWindowLimiter, extractClientIp, isInternalTraffic } from '../src/lib/request-guard.ts';
+import { BEHAVIORAL_RUBRICS } from '../src/lib/rubrics.ts';
 import { analyzeInterviewTranscript, computeDrillEconomics } from '../src/lib/telemetry.ts';
 
 test('weak rambling answer triggers STRONG_NO_HIRE and key Bar-Raiser flags', () => {
@@ -64,4 +66,29 @@ test('request guard extracts client IP, detects internal flags, and enforces sli
   const blocked = limiter.check('ip-1', 3000);
   assert.equal(blocked.allowed, false);
   assert.ok(blocked.retryAfterSec >= 8);
+});
+
+test('sprint pass tokens sign, verify, and reject tampering or expiration', () => {
+  const now = 1_800_000_000_000;
+  const tok = signSprintPassToken({
+    plan: 'sprint_30d',
+    email: 'dev@example.com',
+    transactionId: 'txn_01test123456',
+    ttlDays: 30,
+    nowMs: now,
+  });
+  assert.ok(tok.startsWith('rdp_'));
+  const valid = verifySprintPassToken(tok, now + 3600_000);
+  assert.equal(valid.valid, true);
+  assert.equal(valid.plan, 'sprint_30d');
+
+  const tampered = tok.slice(0, -1) + (tok.endsWith('0') ? '1' : '0');
+  assert.equal(verifySprintPassToken(tampered, now + 1000).valid, false);
+  assert.equal(verifySprintPassToken(tok, now + 31 * 86400 * 1000).valid, false);
+});
+
+test('behavioral rubric bank provides 3 free diagnostics and 5 sprint pass rubrics', () => {
+  assert.equal(BEHAVIORAL_RUBRICS.length, 8);
+  assert.equal(BEHAVIORAL_RUBRICS.filter((r) => r.tier === 'free').length, 3);
+  assert.equal(BEHAVIORAL_RUBRICS.filter((r) => r.tier === 'sprint').length, 5);
 });

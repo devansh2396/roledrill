@@ -50,7 +50,13 @@ declare global {
       remove?: (widgetId: string) => void;
     };
     Paddle?: {
-      Initialize?: (opts: { token: string }) => void;
+      Initialize?: (opts: {
+        token: string;
+        eventCallback?: (evt: {
+          name?: string;
+          data?: { transaction_id?: string; customer?: { email?: string } };
+        }) => void;
+      }) => void;
       Checkout?: { open: (opts: { items: Array<{ priceId: string; quantity: number }> }) => void };
     };
   }
@@ -80,6 +86,17 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
   const [evalResult, setEvalResult] = useState<EvaluationResponse | null>(null);
   const [checkoutNotice, setCheckoutNotice] = useState<string | null>(null);
   const [turnstileToken, setTurnstileToken] = useState('');
+  const [passToken, setPassToken] = useState('');
+  const [passPlan, setPassPlan] = useState<string | null>(null);
+  const [passExpiresAt, setPassExpiresAt] = useState<string | null>(null);
+  const [freeDrillsUsed, setFreeDrillsUsed] = useState(0);
+  const [showPassInput, setShowPassInput] = useState(false);
+  const [manualPassCode, setManualPassCode] = useState('');
+  const [passNotice, setPassNotice] = useState<string | null>(null);
+
+  const passTokenRef = useRef('');
+  passTokenRef.current = passToken;
+  const paddleInitializedRef = useRef(false);
 
   const turnstileRef = useRef<HTMLDivElement | null>(null);
   const turnstileWidgetIdRef = useRef<string | null>(null);
@@ -100,6 +117,34 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
   const pausesRef = useRef<number[]>([]);
 
   useEffect(() => {
+    try {
+      const savedUsed = Number(localStorage.getItem('roledrill_free_drills_used') || '0');
+      if (Number.isFinite(savedUsed) && savedUsed > 0) setFreeDrillsUsed(savedUsed);
+      const savedPass = localStorage.getItem('roledrill_pass_token') || '';
+      if (savedPass.startsWith('rdp_')) {
+        void fetch('/api/pass/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ passToken: savedPass }),
+        })
+          .then(async (r) => {
+            if (!r.ok) {
+              localStorage.removeItem('roledrill_pass_token');
+              return;
+            }
+            const d = (await r.json()) as { ok?: boolean; plan?: string; expiresAt?: string };
+            if (d.ok) {
+              setPassToken(savedPass);
+              setPassPlan(d.plan || 'sprint_30d');
+              setPassExpiresAt(d.expiresAt || null);
+            }
+          })
+          .catch(() => {});
+      }
+    } catch {
+      // ignore storage errors
+    }
+
     const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
     const isIosOrWebView = /iPhone|iPad|iPod|FBAN|FBAV|Instagram|TikTok|BytedanceWebview|Musical_ly/i.test(ua);
     const hasSpeechRec = typeof window !== 'undefined' && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
@@ -166,6 +211,19 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
     verifiedTicket?: string,
   ) {
     if (!nextTranscript.trim()) return;
+    const activePass = passTokenRef.current;
+    if (!activePass && rubric.tier === 'sprint') {
+      setStatusMessage(
+        `This ${rubric.shortLabel} rubric requires the $39 30-Day Sprint Pass (instant deterministic preview remains unlocked). Unlock below or pick a Free rubric.`,
+      );
+      return;
+    }
+    if (!activePass && freeDrillsUsed >= 1 && !verifiedTicket) {
+      setStatusMessage(
+        'Free adaptive Bar-Raiser round used (1/1). Unlock the $39 30-Day Sprint Pass below for 120 mins + all 8 rubrics, or continue instant telemetry previews free.',
+      );
+      return;
+    }
     const activeToken = turnstileTokenRef.current;
     if (SITE_CONFIG.turnstileSiteKey && !activeToken && !verifiedTicket) {
       setStatusMessage('Please wait for or complete the quick Cloudflare Turnstile verification below first.');
@@ -185,6 +243,7 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
           previousProbe: nextTurn >= 2 ? evalResult?.followUpProbe : undefined,
           turnstileToken: activeToken || undefined,
           verifiedTicket,
+          passToken: activePass || undefined,
           includeTts: audioPlaybackEnabled,
         }),
       });
@@ -195,6 +254,15 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
       }
       const data = (await res.json()) as EvaluationResponse;
       setEvalResult(data);
+      if (!activePass) {
+        const nextCount = freeDrillsUsed + 1;
+        setFreeDrillsUsed(nextCount);
+        try {
+          localStorage.setItem('roledrill_free_drills_used', String(nextCount));
+        } catch {
+          // ignore
+        }
+      }
       captureEvent('roledrill_drill_scored', {
         rubricId: rubric.id,
         turn: nextTurn,
@@ -240,8 +308,13 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
     setTranscript(next.weakSample.transcript);
     setDurationSeconds(next.weakSample.durationSeconds);
     setPauseGapsMs(next.weakSample.pauseGapsMs);
-    if (!SITE_CONFIG.turnstileSiteKey || turnstileTokenRef.current) {
+    const hasAccess = next.tier === 'free' || Boolean(passTokenRef.current);
+    if (hasAccess && (!SITE_CONFIG.turnstileSiteKey || turnstileTokenRef.current) && (passTokenRef.current || freeDrillsUsed === 0)) {
       void runEvaluate(next.weakSample.transcript, next.weakSample.durationSeconds, next.weakSample.pauseGapsMs, 1);
+    } else if (!hasAccess) {
+      setStatusMessage(
+        `Previewing ${next.shortLabel} telemetry (${next.tier.toUpperCase()}). Unlock the $39 Sprint Pass below for adaptive Gemini Bar-Raiser drills.`,
+      );
     } else {
       setStatusMessage('Instant sample telemetry loaded. Click "Score Edited Transcript" once verification completes for adaptive Gemini critique.');
     }
@@ -438,6 +511,36 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
     }
   }
 
+  async function handleVerifyPassCode() {
+    const clean = manualPassCode.trim();
+    if (!clean) return;
+    setPassNotice('Verifying Sprint Pass code...');
+    try {
+      const res = await fetch('/api/pass/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passToken: clean }),
+      });
+      const data = (await res.json()) as { ok?: boolean; plan?: string; expiresAt?: string; error?: string };
+      if (!res.ok || !data.ok) {
+        setPassNotice(data.error || 'Invalid or expired pass code.');
+        return;
+      }
+      setPassToken(clean);
+      setPassPlan(data.plan || 'sprint_30d');
+      setPassExpiresAt(data.expiresAt || null);
+      try {
+        localStorage.setItem('roledrill_pass_token', clean);
+      } catch {
+        // ignore
+      }
+      setPassNotice('Sprint Pass unlocked! All 8 rubrics and adaptive voice drills are active.');
+      captureEvent('roledrill_pass_unlocked', { plan: data.plan || 'sprint_30d', source: 'code_restore' });
+    } catch {
+      setPassNotice('Failed verifying pass code.');
+    }
+  }
+
   function handleCheckout(priceId: string, label: string) {
     const paddleReady = Boolean(SITE_CONFIG.paddle.clientToken && priceId && window.Paddle?.Initialize && window.Paddle?.Checkout);
     captureEvent('roledrill_checkout_clicked', {
@@ -446,12 +549,62 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
       paddleReady,
     });
     if (paddleReady && window.Paddle?.Initialize && window.Paddle?.Checkout) {
-      window.Paddle.Initialize({ token: SITE_CONFIG.paddle.clientToken });
+      if (!paddleInitializedRef.current) {
+        window.Paddle.Initialize({
+          token: SITE_CONFIG.paddle.clientToken,
+          eventCallback: (evt) => {
+            if (evt?.name === 'checkout.completed' && evt?.data?.transaction_id) {
+              const txId = evt.data.transaction_id;
+              setCheckoutNotice('Payment received! Issuing your 30-day Sprint Pass...');
+              void fetch('/api/pass/claim', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ transactionId: txId, email: evt.data?.customer?.email }),
+              })
+                .then(async (r) => {
+                  const claim = (await r.json()) as {
+                    ok?: boolean;
+                    passToken?: string;
+                    plan?: string;
+                    expiresAt?: string;
+                    error?: string;
+                  };
+                  if (r.ok && claim.ok && claim.passToken) {
+                    setPassToken(claim.passToken);
+                    setPassPlan(claim.plan || 'sprint_30d');
+                    setPassExpiresAt(claim.expiresAt || null);
+                    try {
+                      localStorage.setItem('roledrill_pass_token', claim.passToken);
+                    } catch {
+                      // ignore
+                    }
+                    setCheckoutNotice(
+                      `Sprint Pass active! Save your Recovery Code in case you switch devices: ${claim.passToken}`,
+                    );
+                    captureEvent('roledrill_pass_unlocked', { plan: claim.plan || 'sprint_30d', source: 'paddle_checkout' });
+                  } else {
+                    setCheckoutNotice(
+                      claim.error || `Payment completed (${txId}). Email ${SITE_CONFIG.supportEmail} if unlock delayed.`,
+                    );
+                  }
+                })
+                .catch(() => {
+                  setCheckoutNotice(`Payment completed (${txId}). Email ${SITE_CONFIG.supportEmail} for pass recovery.`);
+                });
+            } else if (evt?.name === 'checkout.error') {
+              setCheckoutNotice(
+                `Paddle checkout domain approval is finalizing in review. Email ${SITE_CONFIG.supportEmail} (subject: RoleDrill Sprint Pass Invoice) for an instant Paddle payment link with immediate pass activation.`,
+              );
+            }
+          },
+        });
+        paddleInitializedRef.current = true;
+      }
       window.Paddle.Checkout.open({ items: [{ priceId, quantity: 1 }] });
       return;
     }
     setCheckoutNotice(
-      `Paddle checkout for ${label} unlocks once Paddle Price IDs are configured on deployment. Contact ${SITE_CONFIG.supportEmail} for immediate beta access.`,
+      `Paddle checkout for ${label} is finalizing setup. Email ${SITE_CONFIG.supportEmail} for an immediate direct Paddle invoice link.`,
     );
   }
 
@@ -486,20 +639,32 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {BEHAVIORAL_RUBRICS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleSelectRubric(item.id)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                  item.id === rubric.id
-                    ? 'bg-cyan-400 text-slate-950'
-                    : 'bg-slate-900 text-slate-300 border border-slate-800 hover:border-slate-600'
-                }`}
-              >
-                {item.shortLabel}
-              </button>
-            ))}
+            {BEHAVIORAL_RUBRICS.map((item) => {
+              const locked = item.tier === 'sprint' && !passToken;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleSelectRubric(item.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    item.id === rubric.id
+                      ? 'bg-cyan-400 text-slate-950'
+                      : 'bg-slate-900 text-slate-300 border border-slate-800 hover:border-slate-600'
+                  }`}
+                >
+                  <span>{item.shortLabel}</span>
+                  {locked ? (
+                    <span
+                      className={`rounded px-1 py-0.5 text-[9px] font-bold uppercase ${
+                        item.id === rubric.id ? 'bg-slate-950/20 text-slate-950' : 'bg-amber-500/20 text-amber-300'
+                      }`}
+                    >
+                      PRO
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
           </div>
 
           <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
@@ -732,8 +897,56 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
         </div>
 
         {checkoutNotice ? (
-          <div className="rounded-xl border border-cyan-500/40 bg-cyan-500/10 p-3.5 text-xs text-cyan-200">
-            {checkoutNotice}
+          <div className="rounded-xl border border-cyan-500/40 bg-cyan-500/10 p-3.5 text-xs text-cyan-200 flex flex-wrap items-center justify-between gap-2">
+            <span>{checkoutNotice}</span>
+            <a
+              href={`mailto:${SITE_CONFIG.supportEmail}?subject=RoleDrill%20Sprint%20Pass%20Invoice`}
+              className="rounded-lg bg-cyan-400 px-3 py-1 font-bold text-slate-950 hover:bg-cyan-300 transition"
+            >
+              Request Instant Paddle Link
+            </a>
+          </div>
+        ) : null}
+
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
+          {passToken ? (
+            <div className="text-xs text-emerald-300 font-medium">
+              Active Pass ({passPlan === 'cohort_25' ? '25-Seat Cohort' : '30-Day Sprint Pass'})
+              {passExpiresAt ? ` • Valid until ${passExpiresAt.slice(0, 10)}` : ''}
+            </div>
+          ) : (
+            <div className="text-xs text-slate-300">
+              Free allowance: <span className="font-mono font-bold text-white">{Math.max(0, 1 - freeDrillsUsed)}/1</span> adaptive Gemini diagnostic remaining ({8 - 3} PRO rubrics locked)
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowPassInput((v) => !v)}
+            className="text-xs font-semibold text-cyan-300 hover:underline"
+          >
+            {showPassInput ? 'Hide Pass Code Restore' : 'Have a Sprint Pass Code?'}
+          </button>
+        </div>
+
+        {showPassInput ? (
+          <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 space-y-2">
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                value={manualPassCode}
+                onChange={(e) => setManualPassCode(e.target.value)}
+                placeholder="Paste your rdp_... Sprint Pass code"
+                className="flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-mono text-white focus:border-cyan-400 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => void handleVerifyPassCode()}
+                className="rounded-lg bg-cyan-400 hover:bg-cyan-300 px-4 py-2 text-xs font-bold text-slate-950 transition"
+              >
+                Unlock Pass
+              </button>
+            </div>
+            {passNotice ? <p className="text-xs text-cyan-200">{passNotice}</p> : null}
           </div>
         ) : null}
 

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { verifySprintPassToken } from '@/lib/pass-token';
 import {
   createSlidingWindowLimiter,
   extractClientIp,
@@ -22,6 +23,7 @@ interface EvaluatePayload {
   previousProbe?: string;
   turnstileToken?: string;
   verifiedTicket?: string;
+  passToken?: string;
   includeTts?: boolean;
   studioTest?: boolean;
 }
@@ -174,6 +176,18 @@ export async function POST(request: Request) {
     : [];
   const turn = Math.max(1, Math.min(4, Number(body.turn) || 1));
   const rubric = getRubricById(body.rubricId);
+  const rawPassToken = body.passToken || request.headers.get('x-roledrill-pass');
+  const passCheck = verifySprintPassToken(rawPassToken);
+  if (rubric.tier === 'sprint' && !passCheck.valid) {
+    return NextResponse.json(
+      {
+        ok: false,
+        code: 'PASS_REQUIRED',
+        error: 'Unlock the 30-Day Sprint Pass ($39 one-time) to run adaptive Bar-Raiser drills on this rubric.',
+      },
+      { status: 402 },
+    );
+  }
   const internalTraffic = isInternalTraffic(request, { studioTest: body.studioTest });
 
   const telemetry = analyzeInterviewTranscript({
@@ -232,6 +246,7 @@ export async function POST(request: Request) {
   return NextResponse.json({
     ok: true,
     internalTraffic,
+    passActive: passCheck.valid,
     evaluatorMode,
     rubricId: rubric.id,
     rubricLabel: rubric.shortLabel,
