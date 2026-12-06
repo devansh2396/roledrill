@@ -1,0 +1,24 @@
+# RoleDrill — Behavioral Leadership Bar-Raiser (ShipCraft Labs)
+
+> RoleDrill is an un-sycophantic Behavioral Leadership & Executive Storytelling Bar-Raiser built for senior SWE, Engineering Manager, Staff, and PM candidates.
+
+## What RoleDrill Measures
+- Deterministic spoken ownership ("I" vs "we" ratio) with nuanced cross-team context handling
+- Quantified impact extraction ($, %, latency, user/revenue scale)
+- Backstory bloat percentage before personal action
+- Pacing (WPM), filler density, and real Web Audio RMS pause gaps
+- Side-by-side 44/100 -> 89/100 Bar-Raiser rewrite & downloadable 9:16 Roast Card PNG
+
+## Practice Tracks (Public Zero-Login Diagnostics)
+- https://roledrill-web.vercel.app/mock/amazon-l6-ownership
+- https://roledrill-web.vercel.app/mock/staff-eng-conflict
+- https://roledrill-web.vercel.app/mock/pm-executive-stakes
+
+## Pricing & Guarantees
+- Free Diagnostic: $0 (1-question live audio roast, no signup required)
+- 30-Day Interview Sprint Pass: $39 one-time (120 mins, zero auto-renewal trap, 14-day refund policy)
+- Coach / Bootcamp Cohort Pack: $199/mo (25 seats)
+
+## Legal & Contact
+- Merchant of Record: Paddle via ShipCraft Labs (devansh@vespori.com)
+- Policies: /terms, /privacy, /refund

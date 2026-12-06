@@ -1,0 +1,44 @@
+import path from 'node:path';
+import type { NextConfig } from 'next';
+
+const CSP_DIRECTIVES = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' https://cdn.paddle.com https://buy.paddle.com https://sandbox-cdn.paddle.com https://challenges.cloudflare.com",
+  "style-src 'self' 'unsafe-inline' https://cdn.paddle.com https://fonts.googleapis.com",
+  "img-src 'self' data: blob: https://*.paddle.com",
+  "media-src 'self' data: blob:",
+  "font-src 'self' data: https://fonts.gstatic.com https://cdn.paddle.com",
+  "connect-src 'self' https://*.paddle.com https://challenges.cloudflare.com",
+  "frame-src 'self' https://buy.paddle.com https://sandbox-buy.paddle.com https://challenges.cloudflare.com",
+  "frame-ancestors 'self'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "object-src 'none'",
+  'upgrade-insecure-requests',
+].join('; ');
+
+const nextConfig: NextConfig = {
+  poweredByHeader: false,
+  outputFileTracingRoot: path.join(__dirname, './'),
+  async headers() {
+    return [
+      {
+        source: '/(.*)',
+        headers: [
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'Permissions-Policy', value: 'camera=(), microphone=(self), geolocation=(), interest-cohort=()' },
+          { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
+          { key: 'Content-Security-Policy', value: CSP_DIRECTIVES },
+        ],
+      },
+      {
+        source: '/api/(.*)',
+        headers: [{ key: 'Cache-Control', value: 'no-store' }],
+      },
+    ];
+  },
+};
+
+export default nextConfig;

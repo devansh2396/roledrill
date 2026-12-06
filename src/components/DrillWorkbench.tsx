@@ -1,0 +1,683 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Download, Mic, Play, RotateCcw, ShieldCheck, Square, Volume2 } from 'lucide-react';
+import { BEHAVIORAL_RUBRICS, getRubricById, type BehavioralRubric } from '@/lib/rubrics';
+import { SITE_CONFIG } from '@/lib/site';
+import { analyzeInterviewTranscript, type TranscriptAnalysis } from '@/lib/telemetry';
+
+interface EvaluationResponse {
+  score: number;
+  verdict: TranscriptAnalysis['verdict'];
+  telemetry: TranscriptAnalysis;
+  critiqueBullets: string[];
+  followUpProbe: string;
+  rewrittenAnswer: string;
+  evaluatorMode: 'gemini' | 'deterministic_fallback';
+  probeAudioDataUrl: string | null;
+}
+
+interface SpeechRecLike {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((e: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }>> & { [idx: number]: { isFinal?: boolean } } }) => void) | null;
+  onerror: ((e: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+declare global {
+  interface Window {
+    SpeechRecognition?: new () => SpeechRecLike;
+    webkitSpeechRecognition?: new () => SpeechRecLike;
+    Paddle?: {
+      Initialize?: (opts: { token: string }) => void;
+      Checkout?: { open: (opts: { items: Array<{ priceId: string; quantity: number }> }) => void };
+    };
+  }
+}
+
+const VERDICT_LABEL: Record<TranscriptAnalysis['verdict'], string> = {
+  STRONG_NO_HIRE: 'STRONG NO HIRE',
+  LEAN_NO_HIRE: 'LEAN NO HIRE',
+  LEAN_HIRE: 'LEAN HIRE',
+  STRONG_HIRE: 'STRONG HIRE',
+};
+
+export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: string }) {
+  const [rubricId, setRubricId] = useState<BehavioralRubric['id']>(getRubricById(initialRubricId).id);
+  const rubric = useMemo(() => getRubricById(rubricId), [rubricId]);
+
+  const [transcript, setTranscript] = useState(rubric.weakSample.transcript);
+  const [durationSeconds, setDurationSeconds] = useState(rubric.weakSample.durationSeconds);
+  const [pauseGapsMs, setPauseGapsMs] = useState<number[]>(rubric.weakSample.pauseGapsMs);
+  const [turn, setTurn] = useState<1 | 2>(1);
+  const [audioPlaybackEnabled, setAudioPlaybackEnabled] = useState(false);
+
+  const [isRecording, setIsRecording] = useState(false);
+  const [captureRouteLabel, setCaptureRouteLabel] = useState('Detecting browser mic route...');
+  const [statusMessage, setStatusMessage] = useState('Ready: speak live or run a 1-click Bar-Raiser simulation.');
+  const [evaluating, setEvaluating] = useState(false);
+  const [evalResult, setEvalResult] = useState<EvaluationResponse | null>(null);
+  const [checkoutNotice, setCheckoutNotice] = useState<string | null>(null);
+
+  const recRef = useRef<SpeechRecLike | null>(null);
+  const fatalSpeechErrorRef = useRef(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const streamRef = useRef<MediaStream | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const rafRef = useRef<number>(0);
+  const isRecordingRef = useRef(false);
+  const startedAtRef = useRef<number>(0);
+  const silenceStartRef = useRef<number | null>(null);
+  const pausesRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+    const isIosOrWebView = /iPhone|iPad|iPod|FBAN|FBAV|Instagram|TikTok|BytedanceWebview|Musical_ly/i.test(ua);
+    const hasSpeechRec = typeof window !== 'undefined' && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+    if (isIosOrWebView) {
+      setCaptureRouteLabel('iOS / In-App WebView Mode: MediaRecorder capture (avoids WebKit audio conflict)');
+    } else if (hasSpeechRec) {
+      setCaptureRouteLabel('Desktop/Android Mode: Native Web Speech ($0/min) + Web Audio RMS Silence + MediaRecorder');
+    } else {
+      setCaptureRouteLabel('MediaRecorder / Transcript Fallback Ready');
+    }
+  }, []);
+
+  const liveTelemetry = useMemo(
+    () => analyzeInterviewTranscript({ transcript, durationSeconds, pauseGapsMs }),
+    [transcript, durationSeconds, pauseGapsMs],
+  );
+
+  const displayScore = evalResult?.score ?? liveTelemetry.baselineScore;
+  const displayVerdict = evalResult?.verdict ?? liveTelemetry.verdict;
+  const isHire = displayScore >= 73;
+
+  const roastCardParams = useMemo(() => {
+    const flags = evalResult?.critiqueBullets ?? liveTelemetry.deterministicFlags;
+    const qp = new URLSearchParams({
+      format: 'vertical',
+      score: String(displayScore),
+      verdict: displayVerdict,
+      role: rubric.shortLabel,
+      flag1: String(flags[0] || 'Ownership & impact telemetry logged'),
+      flag2: String(flags[1] || `Pace ${liveTelemetry.wpm} WPM • ${liveTelemetry.fillerRatePerMin}/min fillers`),
+      rewrite: evalResult?.rewrittenAnswer || rubric.strongRewriteTemplate,
+    });
+    return `/api/roast-card?${qp.toString()}`;
+  }, [displayScore, displayVerdict, rubric, evalResult, liveTelemetry]);
+
+  async function runEvaluate(nextTranscript: string, nextDuration: number, nextPauses: number[], nextTurn: 1 | 2) {
+    if (!nextTranscript.trim()) return;
+    setEvaluating(true);
+    try {
+      const res = await fetch('/api/evaluate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          transcript: nextTranscript,
+          durationSeconds: nextDuration,
+          pauseGapsMs: nextPauses,
+          rubricId: rubric.id,
+          turn: nextTurn,
+          previousProbe: nextTurn >= 2 ? evalResult?.followUpProbe : undefined,
+          includeTts: audioPlaybackEnabled,
+        }),
+      });
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        setStatusMessage(err.error || 'Evaluation check failed.');
+        return;
+      }
+      const data = (await res.json()) as EvaluationResponse;
+      setEvalResult(data);
+      setStatusMessage(
+        data.evaluatorMode === 'gemini'
+          ? 'Bar-Raiser Gemini 2.5 Flash evaluation complete.'
+          : 'Deterministic Bar-Raiser telemetry evaluation complete.',
+      );
+
+      if (audioPlaybackEnabled) {
+        if (data.probeAudioDataUrl) {
+          const audio = new Audio(data.probeAudioDataUrl);
+          audio.play().catch(() => {});
+        } else if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(data.followUpProbe);
+          utter.rate = 1.05;
+          window.speechSynthesis.speak(utter);
+        }
+      }
+    } catch {
+      setStatusMessage('Network error during evaluation.');
+    } finally {
+      setEvaluating(false);
+    }
+  }
+
+  function handleSelectRubric(nextId: BehavioralRubric['id']) {
+    const next = getRubricById(nextId);
+    setRubricId(nextId);
+    setTurn(1);
+    setTranscript(next.weakSample.transcript);
+    setDurationSeconds(next.weakSample.durationSeconds);
+    setPauseGapsMs(next.weakSample.pauseGapsMs);
+    void runEvaluate(next.weakSample.transcript, next.weakSample.durationSeconds, next.weakSample.pauseGapsMs, 1);
+  }
+
+  function tickSilenceMonitor() {
+    const analyser = analyserRef.current;
+    if (!isRecordingRef.current || !analyser) return;
+    const buf = new Float32Array(analyser.fftSize);
+    analyser.getFloatTimeDomainData(buf);
+    let sumSq = 0;
+    for (let i = 0; i < buf.length; i++) sumSq += buf[i] * buf[i];
+    const rms = Math.sqrt(sumSq / buf.length);
+    const now = performance.now();
+    if (rms < 0.015) {
+      if (silenceStartRef.current === null) silenceStartRef.current = now;
+    } else if (silenceStartRef.current !== null) {
+      const gap = Math.round(now - silenceStartRef.current);
+      if (gap >= 500) {
+        pausesRef.current = [...pausesRef.current, gap];
+        setPauseGapsMs(pausesRef.current);
+      }
+      silenceStartRef.current = null;
+    }
+    rafRef.current = requestAnimationFrame(tickSilenceMonitor);
+  }
+
+  async function startRecording(nextTurn: 1 | 2) {
+    setTurn(nextTurn);
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (err) {
+      setStatusMessage(
+        `Microphone access unavailable (${err instanceof Error ? err.message : 'denied'}). Use Simulate or edit text directly.`,
+      );
+      return;
+    }
+
+    streamRef.current = stream;
+    isRecordingRef.current = true;
+    fatalSpeechErrorRef.current = false;
+    setIsRecording(true);
+    startedAtRef.current = Date.now();
+    silenceStartRef.current = null;
+    pausesRef.current = [];
+    chunksRef.current = [];
+    setPauseGapsMs([]);
+    setTranscript('');
+
+    const AudioContextCtor = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (AudioContextCtor) {
+      const ctx = new AudioContextCtor();
+      audioCtxRef.current = ctx;
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 1024;
+      source.connect(analyser);
+      analyserRef.current = analyser;
+      tickSilenceMonitor();
+    }
+
+    const ua = navigator.userAgent;
+    const isIosOrWebView = /iPhone|iPad|iPod|FBAN|FBAV|Instagram|TikTok|BytedanceWebview|Musical_ly/i.test(ua);
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if (typeof MediaRecorder !== 'undefined') {
+      const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+        ? 'audio/webm;codecs=opus'
+        : MediaRecorder.isTypeSupported('audio/mp4')
+          ? 'audio/mp4'
+          : '';
+      const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) chunksRef.current.push(ev.data);
+      };
+      recorder.onstop = async () => {
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+        const elapsedSec = Math.max(5, Math.round((Date.now() - startedAtRef.current) / 1000));
+        setDurationSeconds(elapsedSec);
+        if (isIosOrWebView || fatalSpeechErrorRef.current) {
+          setStatusMessage('Transcribing mobile audio recording...');
+          const fd = new FormData();
+          fd.append('audio', blob, 'drill.webm');
+          try {
+            const trRes = await fetch('/api/transcribe', { method: 'POST', body: fd });
+            const trData = (await trRes.json()) as { ok?: boolean; transcript?: string; error?: string };
+            if (trRes.ok && trData.transcript) {
+              setTranscript(trData.transcript);
+              await runEvaluate(trData.transcript, elapsedSec, pausesRef.current, nextTurn);
+            } else {
+              setStatusMessage(trData.error || 'Mobile transcription unconfigured; paste text to score.');
+            }
+          } catch {
+            setStatusMessage('Failed uploading audio; paste text directly to score.');
+          }
+        }
+      };
+      recorder.start(500);
+    }
+
+    // Route iOS & WKWebView ONLY through MediaRecorder; run Web Speech on Desktop/Android only
+    if (SpeechRec && !isIosOrWebView) {
+      const rec = new SpeechRec();
+      recRef.current = rec;
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.lang = 'en-US';
+      let finalized = '';
+
+      rec.onresult = (e) => {
+        let interim = '';
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const piece = e.results[i][0].transcript;
+          if (e.results[i].isFinal) finalized += piece + ' ';
+          else interim += piece;
+        }
+        const combined = (finalized + interim).trim();
+        setTranscript(combined);
+        setDurationSeconds(Math.max(5, Math.round((Date.now() - startedAtRef.current) / 1000)));
+      };
+
+      rec.onerror = (ev) => {
+        if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed' || ev.error === 'audio-capture') {
+          fatalSpeechErrorRef.current = true;
+          setStatusMessage(`SpeechRecognition halted (${ev.error}); continuing with MediaRecorder.`);
+        }
+      };
+
+      rec.onend = () => {
+        if (isRecordingRef.current && !fatalSpeechErrorRef.current) {
+          try {
+            rec.start();
+          } catch {
+            // Safe ignore on stop transition
+          }
+        }
+      };
+      rec.start();
+    }
+
+    setStatusMessage(
+      isIosOrWebView
+        ? 'Recording audio via MediaRecorder + RMS silence tracker...'
+        : 'Listening live + measuring RMS acoustic pauses...',
+    );
+  }
+
+  function stopRecording() {
+    isRecordingRef.current = false;
+    setIsRecording(false);
+    cancelAnimationFrame(rafRef.current);
+    if (silenceStartRef.current !== null) {
+      const tail = Math.round(performance.now() - silenceStartRef.current);
+      if (tail >= 500) {
+        pausesRef.current = [...pausesRef.current, tail];
+        setPauseGapsMs(pausesRef.current);
+      }
+      silenceStartRef.current = null;
+    }
+    try {
+      recRef.current?.stop();
+    } catch {
+      // ignore
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop();
+    }
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    audioCtxRef.current?.close().catch(() => {});
+
+    const elapsed = Math.max(5, Math.round((Date.now() - startedAtRef.current) / 1000));
+    setDurationSeconds(elapsed);
+    if (transcript.trim()) {
+      void runEvaluate(transcript, elapsed, pausesRef.current, turn);
+    }
+  }
+
+  function handleCheckout(priceId: string, label: string) {
+    if (SITE_CONFIG.paddle.clientToken && priceId && window.Paddle?.Initialize && window.Paddle?.Checkout) {
+      window.Paddle.Initialize({ token: SITE_CONFIG.paddle.clientToken });
+      window.Paddle.Checkout.open({ items: [{ priceId, quantity: 1 }] });
+      return;
+    }
+    setCheckoutNotice(
+      `Paddle checkout for ${label} unlocks once Paddle Price IDs are configured on deployment. Contact ${SITE_CONFIG.supportEmail} for immediate beta access.`,
+    );
+  }
+
+  return (
+    <div className="space-y-10">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="lg:col-span-7 rounded-2xl border border-slate-800 bg-[#0f172a]/90 p-5 sm:p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-2 rounded-full bg-cyan-500/10 border border-cyan-500/30 px-3 py-1 text-xs font-medium text-cyan-300">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              {captureRouteLabel}
+            </span>
+            <button
+              type="button"
+              onClick={() => setAudioPlaybackEnabled((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                audioPlaybackEnabled
+                  ? 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200'
+                  : 'border-slate-700 bg-slate-900 text-slate-400'
+              }`}
+            >
+              <Volume2 className="w-3.5 h-3.5" />
+              {audioPlaybackEnabled ? 'Voice Probe ON' : 'Voice Probe Muted'}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {BEHAVIORAL_RUBRICS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleSelectRubric(item.id)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  item.id === rubric.id
+                    ? 'bg-cyan-400 text-slate-950'
+                    : 'bg-slate-900 text-slate-300 border border-slate-800 hover:border-slate-600'
+                }`}
+              >
+                {item.shortLabel}
+              </button>
+            ))}
+          </div>
+
+          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-cyan-400">
+              {rubric.companyContext} • Turn {turn}
+            </div>
+            <p className="mt-1.5 text-sm sm:text-base font-medium text-slate-100 leading-relaxed">
+              {turn === 2 && evalResult?.followUpProbe ? evalResult.followUpProbe : rubric.promptQuestion}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-2.5">
+            {!isRecording ? (
+              <button
+                type="button"
+                onClick={() => void startRecording(turn)}
+                className="inline-flex items-center gap-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-semibold px-4 py-2.5 text-sm transition"
+              >
+                <Mic className="w-4 h-4" />
+                {turn === 2 ? 'Answer Interruption (Live Mic)' : 'Start Live Mic Drill'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={stopRecording}
+                className="inline-flex items-center gap-2 rounded-xl bg-red-500 hover:bg-red-400 text-white font-semibold px-4 py-2.5 text-sm transition"
+              >
+                <Square className="w-4 h-4" />
+                Stop & Score Answer
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setTurn(1);
+                setTranscript(rubric.weakSample.transcript);
+                setDurationSeconds(rubric.weakSample.durationSeconds);
+                setPauseGapsMs(rubric.weakSample.pauseGapsMs);
+                void runEvaluate(
+                  rubric.weakSample.transcript,
+                  rubric.weakSample.durationSeconds,
+                  rubric.weakSample.pauseGapsMs,
+                  1,
+                );
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium px-3.5 py-2.5 text-xs sm:text-sm transition"
+            >
+              <Play className="w-3.5 h-3.5" />
+              Simulate Weak Answer
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setTurn(1);
+                setTranscript(rubric.strongSample.transcript);
+                setDurationSeconds(rubric.strongSample.durationSeconds);
+                setPauseGapsMs(rubric.strongSample.pauseGapsMs);
+                void runEvaluate(
+                  rubric.strongSample.transcript,
+                  rubric.strongSample.durationSeconds,
+                  rubric.strongSample.pauseGapsMs,
+                  1,
+                );
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 font-medium px-3.5 py-2.5 text-xs sm:text-sm transition"
+            >
+              <Play className="w-3.5 h-3.5" />
+              Simulate Strong 89/100
+            </button>
+          </div>
+
+          <p className="text-xs text-slate-400">{statusMessage}</p>
+
+          <textarea
+            value={transcript}
+            onChange={(e) => setTranscript(e.target.value)}
+            rows={5}
+            aria-label="Interview answer transcript"
+            className="w-full rounded-xl border border-slate-800 bg-slate-950 p-3.5 text-sm text-slate-100 focus:border-cyan-400 focus:outline-none"
+            placeholder="Speak into mic or paste an interview answer to evaluate..."
+          />
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <button
+              type="button"
+              disabled={evaluating || !transcript.trim()}
+              onClick={() => void runEvaluate(transcript, durationSeconds, pauseGapsMs, turn)}
+              className="rounded-xl bg-slate-100 hover:bg-white disabled:opacity-40 text-slate-950 font-semibold px-4 py-2 text-xs sm:text-sm transition"
+            >
+              {evaluating ? 'Scoring Answer...' : 'Score Edited Transcript'}
+            </button>
+            <div className="text-xs text-slate-400 font-mono">
+              Duration: {durationSeconds}s • Words: {liveTelemetry.wordCount}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <MetricTile label="Pace (WPM)" value={String(liveTelemetry.wpm)} sub={liveTelemetry.pacingBand} />
+            <MetricTile label="Fillers / min" value={liveTelemetry.fillerRatePerMin.toFixed(1)} sub={`${liveTelemetry.fillerCount} total`} />
+            <MetricTile
+              label='"I" vs "We"'
+              value={`${liveTelemetry.iCount} / ${liveTelemetry.weCount}`}
+              sub={`${Math.round(liveTelemetry.ownershipRatio * 100)}% I-ownership`}
+            />
+            <MetricTile label="Metrics Cited" value={String(liveTelemetry.quantifiedMetricsCount)} sub="$, %, ms, scale" />
+            <MetricTile label="Backstory %" value={`${Math.round(liveTelemetry.backstoryPct * 100)}%`} sub="Target <= 30%" />
+            <MetricTile label="Max RMS Pause" value={`${(liveTelemetry.longestPauseMs / 1000).toFixed(1)}s`} sub="Web Audio RMS" />
+          </div>
+        </div>
+
+        {/* Shareable 9:16 Bar-Raiser Verdict Card */}
+        <div className="lg:col-span-5 space-y-4">
+          <div className="rounded-3xl border border-slate-700 bg-gradient-to-b from-[#0b1120] via-[#090d16] to-[#160a10] p-6 shadow-2xl space-y-5">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold tracking-widest uppercase text-cyan-400">
+                RoleDrill Bar-Raiser Verdict
+              </span>
+              <span className="text-xs text-slate-400">{rubric.shortLabel}</span>
+            </div>
+
+            <div
+              className={`rounded-2xl border p-4 flex items-center justify-between ${
+                isHire
+                  ? 'border-emerald-500/40 bg-emerald-500/10'
+                  : 'border-red-500/40 bg-red-500/10'
+              }`}
+            >
+              <span className={`text-lg font-extrabold ${isHire ? 'text-emerald-300' : 'text-red-300'}`}>
+                {VERDICT_LABEL[displayVerdict]}
+              </span>
+              <span className="text-3xl font-extrabold font-mono text-white">{displayScore}/100</span>
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Bar-Raiser Critique
+              </div>
+              {(evalResult?.critiqueBullets ?? liveTelemetry.deterministicFlags).slice(0, 4).map((item, idx) => (
+                <div
+                  key={idx}
+                  className={`rounded-lg border-l-4 bg-slate-900/90 px-3 py-2 text-xs leading-relaxed ${
+                    isHire ? 'border-emerald-400 text-emerald-100' : 'border-red-500 text-slate-200'
+                  }`}
+                >
+                  {item}
+                </div>
+              ))}
+              {(evalResult?.critiqueBullets?.length ?? 0) === 0 && liveTelemetry.deterministicFlags.length === 0 && (
+                <div className="rounded-lg border-l-4 border-emerald-400 bg-slate-900/90 px-3 py-2 text-xs text-emerald-100">
+                  Zero telemetry red flags detected: strong ownership, concrete scale metrics, clean cadence.
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3.5 space-y-2">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                Interrupting Bar-Raiser Follow-Up
+              </div>
+              <p className="text-xs text-amber-100 leading-relaxed">
+                {evalResult?.followUpProbe ||
+                  'Run Score or Simulate above to trigger an un-sycophantic follow-up interruption probe.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => void startRecording(2)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400/20 border border-amber-400/40 px-2.5 py-1 text-[11px] font-semibold text-amber-200 hover:bg-amber-400/30"
+              >
+                <RotateCcw className="w-3 h-3" />
+                Answer Interruption (Turn 2)
+              </button>
+            </div>
+
+            <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-3.5 space-y-1.5">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                89/100 Bar-Raiser Rewrite
+              </div>
+              <p className="text-xs text-emerald-50 leading-relaxed">
+                {evalResult?.rewrittenAnswer || rubric.strongRewriteTemplate}
+              </p>
+            </div>
+
+            <div className="flex items-center justify-between pt-2 border-t border-slate-800">
+              <a
+                href={roastCardParams}
+                download={`roledrill-${rubric.id}-${displayScore}.png`}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-semibold text-cyan-300 transition"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Download 9:16 Roast Card PNG
+              </a>
+              <span className="text-[11px] text-slate-500">ShipCraft Labs</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Honest Anti-Trap Pricing Section */}
+      <section id="pricing" className="rounded-2xl border border-slate-800 bg-[#0f172a]/70 p-6 sm:p-8 space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <h2 className="text-xl sm:text-2xl font-bold text-white">Simple Anti-Trap Pricing (Zero Surprise Renewals)</h2>
+            <p className="text-sm text-slate-400 mt-1">
+              Unlike $150/mo live-cheating overlays with strict 72-hour refund disputes, RoleDrill sells capped 30-day Sprint Passes you don&apos;t have to remember to cancel.
+            </p>
+          </div>
+          <span className="text-xs font-mono text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-full px-3 py-1 self-start">
+            14-Day Money-Back Guarantee • Paddle MoR
+          </span>
+        </div>
+
+        {checkoutNotice ? (
+          <div className="rounded-xl border border-cyan-500/40 bg-cyan-500/10 p-3.5 text-xs text-cyan-200">
+            {checkoutNotice}
+          </div>
+        ) : null}
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-5 flex flex-col justify-between">
+            <div>
+              <div className="text-xs font-semibold uppercase text-slate-400">Free Diagnostic</div>
+              <div className="text-3xl font-extrabold text-white mt-2">$0</div>
+              <ul className="mt-4 space-y-2 text-xs text-slate-300">
+                <li>• Instant live audio Bar-Raiser roast</li>
+                <li>• Deterministic WPM, fillers, metrics &amp; RMS pauses</li>
+                <li>• Shareable 9:16 Roast Card PNG export</li>
+              </ul>
+            </div>
+            <div className="mt-5 text-xs text-slate-400">No credit card or account required above.</div>
+          </div>
+
+          <div className="rounded-xl border-2 border-cyan-400 bg-slate-950 p-5 flex flex-col justify-between">
+            <div>
+              <div className="text-xs font-semibold uppercase text-cyan-300">30-Day Interview Sprint Pass</div>
+              <div className="text-3xl font-extrabold text-white mt-2">
+                $39 <span className="text-xs font-normal text-slate-400">one-time (no auto-renewal)</span>
+              </div>
+              <ul className="mt-4 space-y-2 text-xs text-slate-200">
+                <li>• 120 minutes of adaptive Gemini Bar-Raiser drills (8 × 15-min rounds)</li>
+                <li>• Dynamic mid-answer interruption follow-ups + TTS voice</li>
+                <li>• Full L5/L6 Engineering, Staff &amp; PM rubric bank</li>
+              </ul>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleCheckout(SITE_CONFIG.paddle.sprintPriceId, '$39 30-Day Sprint Pass')}
+              className="mt-5 w-full rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-bold py-2.5 text-sm transition"
+            >
+              Get 30-Day Sprint Pass — $39
+            </button>
+          </div>
+
+          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-5 flex flex-col justify-between">
+            <div>
+              <div className="text-xs font-semibold uppercase text-slate-400">Coach &amp; Bootcamp Cohort</div>
+              <div className="text-3xl font-extrabold text-white mt-2">
+                $199<span className="text-xs font-normal text-slate-400">/mo</span>
+              </div>
+              <ul className="mt-4 space-y-2 text-xs text-slate-300">
+                <li>• 25 candidate seats (3,000 drill mins/mo)</li>
+                <li>• Track &quot;STRONG NO HIRE → HIRE&quot; ownership progression</li>
+                <li>• Built for independent career coaches &amp; coding bootcamps</li>
+              </ul>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleCheckout(SITE_CONFIG.paddle.cohortPriceId, '$199/mo 25-Seat Cohort Pack')}
+              className="mt-5 w-full rounded-xl border border-slate-700 hover:border-cyan-400 text-slate-100 font-semibold py-2.5 text-sm transition"
+            >
+              Start 25-Seat Cohort — $199/mo
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function MetricTile({ label, value, sub }: { label: string; value: string; sub: string }) {
+  return (
+    <div className="rounded-xl border border-slate-800 bg-slate-950 p-3">
+      <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{label}</div>
+      <div className="mt-1 text-lg font-bold font-mono text-white">{value}</div>
+      <div className="text-[11px] text-slate-500">{sub}</div>
+    </div>
+  );
+}
