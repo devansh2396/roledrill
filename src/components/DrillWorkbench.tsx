@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import Script from 'next/script';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Mic, Play, RotateCcw, ShieldCheck, Square, Volume2 } from 'lucide-react';
@@ -888,7 +889,7 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
           <div>
             <h2 className="text-xl sm:text-2xl font-bold text-white">Simple Anti-Trap Pricing (Zero Surprise Renewals)</h2>
             <p className="text-sm text-slate-400 mt-1">
-              Unlike $150/mo live-cheating overlays with strict 72-hour refund disputes, RoleDrill sells capped 30-day Sprint Passes you don&apos;t have to remember to cancel.
+              1 hr with an ex-FAANG mock coach costs $250–$400. RoleDrill gives you 30 days of unlimited Bar-Raiser rubric practice for $39 one-time — no auto-renewal, zero surprise charges.
             </p>
           </div>
           <span className="text-xs font-mono text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-full px-3 py-1 self-start">
@@ -966,7 +967,12 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
 
           <div className="rounded-xl border-2 border-cyan-400 bg-slate-950 p-5 flex flex-col justify-between">
             <div>
-              <div className="text-xs font-semibold uppercase text-cyan-300">30-Day Interview Sprint Pass</div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-semibold uppercase text-cyan-300">30-Day Interview Sprint Pass</div>
+                <span className="rounded-full bg-amber-500/15 border border-amber-400/30 px-2.5 py-0.5 text-[10px] font-semibold text-amber-200">
+                  Compare: $250–$400 for 1 hr human FAANG mock coach
+                </span>
+              </div>
               <div className="text-3xl font-extrabold text-white mt-2">
                 $39 <span className="text-xs font-normal text-slate-400">one-time (no auto-renewal)</span>
               </div>
@@ -976,20 +982,28 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
                 <li>• Full L5/L6 Engineering, Staff &amp; PM rubric bank</li>
               </ul>
             </div>
-            <button
-              type="button"
-              onClick={() => handleCheckout(SITE_CONFIG.paddle.sprintPriceId, '$39 30-Day Sprint Pass')}
-              className="mt-5 w-full rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-bold py-2.5 text-sm transition"
-            >
-              Get 30-Day Sprint Pass — $39
-            </button>
+            <div className="mt-5 space-y-2">
+              <button
+                type="button"
+                onClick={() => handleCheckout(SITE_CONFIG.paddle.sprintPriceId, '$39 30-Day Sprint Pass')}
+                className="w-full rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-bold py-2.5 text-sm transition"
+              >
+                Get 30-Day Sprint Pass — $39
+              </button>
+              <div className="text-center text-[11px] text-slate-400">
+                <Link href="/refund" className="text-emerald-300 hover:underline">
+                  14-Day 100% Unconditional Refund Guarantee
+                </Link>{' '}
+                • Instant Pass Unlock via Paddle
+              </div>
+            </div>
           </div>
 
           <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-5 flex flex-col justify-between">
             <div>
               <div className="text-xs font-semibold uppercase text-slate-400">Coach &amp; Bootcamp Cohort</div>
               <div className="text-3xl font-extrabold text-white mt-2">
-                $199<span className="text-xs font-normal text-slate-400">/mo</span>
+                $199<span className="text-xs font-normal text-slate-400">/mo (&lt;$8/seat/mo for 25 candidates)</span>
               </div>
               <ul className="mt-4 space-y-2 text-xs text-slate-300">
                 <li>• 25 candidate seats (3,000 drill mins/mo)</li>

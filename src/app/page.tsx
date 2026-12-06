@@ -17,6 +17,15 @@ export default function HomePage() {
           <p className="mt-2 text-sm sm:text-base text-slate-400 max-w-3xl">
             ChatGPT flatters vague &quot;we shipped it&quot; stories. RoleDrill audits first-person ownership, quantified scale metrics, backstory bloat, fillers, and real acoustic pauses—then rewrites your answer to 89/100 bar quality.
           </p>
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-300">
+            <span>Zero-login free Bar-Raiser diagnostic</span>
+            <span className="text-slate-600">•</span>
+            <span>Paddle-verified live checkout</span>
+            <span className="text-slate-600">•</span>
+            <Link href="/refund" className="text-emerald-300 hover:underline">
+              14-day 100% money-back guarantee
+            </Link>
+          </div>
         </div>
         <div className="flex items-center gap-3 self-start">
           <a
