@@ -1,3 +1,5 @@
+import crypto from 'node:crypto';
+
 export interface LimiterResult {
   allowed: boolean;
   remaining: number;
@@ -64,28 +66,72 @@ export function createSlidingWindowLimiter(options: { maxRequests: number; windo
   };
 }
 
-export async function verifyTurnstileToken(token?: string | null, remoteIp?: string): Promise<boolean> {
+export function issueVerifiedSessionTicket(remoteIp: string): string | null {
+  const secret = process.env.TURNSTILE_SECRET_KEY?.trim();
+  if (!secret) return null;
+  const exp = Math.floor(Date.now() / 1000) + 180;
+  const payload = `${exp}:${remoteIp || 'unknown'}`;
+  const sig = crypto.createHmac('sha256', secret).update(payload, 'utf8').digest('hex');
+  return `${exp}.${sig}`;
+}
+
+export function verifySessionTicket(ticket: string | null | undefined, remoteIp: string): boolean {
+  const secret = process.env.TURNSTILE_SECRET_KEY?.trim();
+  if (!secret || !ticket) return false;
+  const parts = ticket.split('.');
+  if (parts.length !== 2) return false;
+  const exp = Number(parts[0]);
+  if (!Number.isFinite(exp) || exp < Math.floor(Date.now() / 1000)) return false;
+  const payload = `${exp}:${remoteIp || 'unknown'}`;
+  const expectedHex = crypto.createHmac('sha256', secret).update(payload, 'utf8').digest('hex');
+  const providedBuf = Buffer.from(parts[1], 'hex');
+  const expectedBuf = Buffer.from(expectedHex, 'hex');
+  return providedBuf.length === expectedBuf.length && crypto.timingSafeEqual(providedBuf, expectedBuf);
+}
+
+export async function verifyTurnstileToken(
+  token?: string | null,
+  remoteIp?: string,
+  expectedAction?: string,
+): Promise<boolean> {
   const secret = process.env.TURNSTILE_SECRET_KEY?.trim();
   if (!secret) {
-    // Unconfigured in local/staging preview -> allow cleanly without blocking dev smoke checks
+    // Unconfigured in local dev -> allow cleanly without blocking unit/smoke checks
     return true;
   }
-  if (!token || !token.trim()) {
+  const cleanToken = typeof token === 'string' ? token.trim() : '';
+  if (!cleanToken || cleanToken.length > 2048) {
     return false;
   }
+  const expectedHostnames = (process.env.TURNSTILE_HOSTNAMES ?? '')
+    .split(',')
+    .map((h) => h.trim())
+    .filter(Boolean);
+
   try {
     const body = new URLSearchParams({
       secret,
-      response: token.trim(),
+      response: cleanToken,
       ...(remoteIp && remoteIp !== 'unknown' ? { remoteip: remoteIp } : {}),
     });
     const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
       method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      signal: AbortSignal.timeout(10_000),
       body,
     });
     if (!res.ok) return false;
-    const data = (await res.json()) as { success?: boolean };
-    return data.success === true;
+    const data = (await res.json()) as {
+      success?: boolean;
+      action?: string;
+      hostname?: string;
+    };
+    if (data.success !== true) return false;
+    if (expectedAction && data.action && data.action !== expectedAction) return false;
+    if (expectedHostnames.length > 0 && (!data.hostname || !expectedHostnames.includes(data.hostname))) {
+      return false;
+    }
+    return true;
   } catch {
     return false;
   }

@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
-import { createSlidingWindowLimiter, extractClientIp, verifyTurnstileToken } from '@/lib/request-guard';
+import {
+  createSlidingWindowLimiter,
+  extractClientIp,
+  issueVerifiedSessionTicket,
+  verifyTurnstileToken,
+} from '@/lib/request-guard';
 
 export const runtime = 'nodejs';
 
@@ -28,6 +33,7 @@ export async function POST(request: Request) {
   const turnstileValid = await verifyTurnstileToken(
     typeof turnstileToken === 'string' ? turnstileToken : null,
     clientIp,
+    'roledrill_eval',
   );
   if (!turnstileValid) {
     return NextResponse.json({ ok: false, error: 'Human verification failed.' }, { status: 403 });
@@ -93,6 +99,7 @@ export async function POST(request: Request) {
       transcript: alt?.transcript?.trim() || '',
       confidence: alt?.confidence ?? null,
       durationSeconds: dgJson.metadata?.duration ?? null,
+      verifiedTicket: issueVerifiedSessionTicket(clientIp),
     });
   } catch (err) {
     return NextResponse.json(

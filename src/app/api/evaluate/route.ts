@@ -1,5 +1,11 @@
 import { NextResponse } from 'next/server';
-import { createSlidingWindowLimiter, extractClientIp, isInternalTraffic, verifyTurnstileToken } from '@/lib/request-guard';
+import {
+  createSlidingWindowLimiter,
+  extractClientIp,
+  isInternalTraffic,
+  verifySessionTicket,
+  verifyTurnstileToken,
+} from '@/lib/request-guard';
 import { buildDeterministicEvaluation, getRubricById } from '@/lib/rubrics';
 import { analyzeInterviewTranscript } from '@/lib/telemetry';
 
@@ -15,6 +21,7 @@ interface EvaluatePayload {
   turn?: number;
   previousProbe?: string;
   turnstileToken?: string;
+  verifiedTicket?: string;
   includeTts?: boolean;
   studioTest?: boolean;
 }
@@ -138,7 +145,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: 'Invalid JSON request body.' }, { status: 400 });
   }
 
-  const turnstileOk = await verifyTurnstileToken(body.turnstileToken, clientIp);
+  const ticketOk = verifySessionTicket(body.verifiedTicket, clientIp);
+  const turnstileOk = ticketOk || (await verifyTurnstileToken(body.turnstileToken, clientIp, 'roledrill_eval'));
   if (!turnstileOk) {
     return NextResponse.json({ ok: false, error: 'Turnstile verification failed.' }, { status: 403 });
   }

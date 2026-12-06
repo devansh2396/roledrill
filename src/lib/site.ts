@@ -3,6 +3,7 @@ export const SITE_CONFIG = {
   companyName: 'ShipCraft Labs',
   supportEmail: 'devansh@vespori.com',
   defaultUrl: process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://roledrill-web.vercel.app',
+  turnstileSiteKey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() || '',
   pricing: {
     sprintPassUsd: 39,
     includedMins: 120,

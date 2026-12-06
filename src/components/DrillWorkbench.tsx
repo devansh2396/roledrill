@@ -1,5 +1,6 @@
 'use client';
 
+import Script from 'next/script';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Mic, Play, RotateCcw, ShieldCheck, Square, Volume2 } from 'lucide-react';
 import { BEHAVIORAL_RUBRICS, getRubricById, type BehavioralRubric } from '@/lib/rubrics';
@@ -32,6 +33,20 @@ declare global {
   interface Window {
     SpeechRecognition?: new () => SpeechRecLike;
     webkitSpeechRecognition?: new () => SpeechRecLike;
+    turnstile?: {
+      render: (
+        container: HTMLElement,
+        options: {
+          sitekey: string;
+          action: string;
+          theme?: 'dark' | 'light' | 'auto';
+          callback: (token: string) => void;
+          'expired-callback'?: () => void;
+          'error-callback'?: () => void;
+        },
+      ) => string;
+      reset: (widgetId: string) => void;
+    };
     Paddle?: {
       Initialize?: (opts: { token: string }) => void;
       Checkout?: { open: (opts: { items: Array<{ priceId: string; quantity: number }> }) => void };
@@ -62,6 +77,12 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
   const [evaluating, setEvaluating] = useState(false);
   const [evalResult, setEvalResult] = useState<EvaluationResponse | null>(null);
   const [checkoutNotice, setCheckoutNotice] = useState<string | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState('');
+
+  const turnstileRef = useRef<HTMLDivElement | null>(null);
+  const turnstileWidgetIdRef = useRef<string | null>(null);
+  const turnstileTokenRef = useRef('');
+  turnstileTokenRef.current = turnstileToken;
 
   const recRef = useRef<SpeechRecLike | null>(null);
   const fatalSpeechErrorRef = useRef(false);
@@ -112,8 +133,32 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
     return `/api/roast-card?${qp.toString()}`;
   }, [displayScore, displayVerdict, rubric, evalResult, liveTelemetry]);
 
-  async function runEvaluate(nextTranscript: string, nextDuration: number, nextPauses: number[], nextTurn: 1 | 2) {
+  function renderTurnstileWidget() {
+    if (!SITE_CONFIG.turnstileSiteKey) return;
+    if (!turnstileRef.current || turnstileWidgetIdRef.current !== null || !window.turnstile) return;
+    turnstileWidgetIdRef.current = window.turnstile.render(turnstileRef.current, {
+      sitekey: SITE_CONFIG.turnstileSiteKey,
+      action: 'roledrill_eval',
+      theme: 'dark',
+      callback: (tok) => setTurnstileToken(tok),
+      'expired-callback': () => setTurnstileToken(''),
+      'error-callback': () => setTurnstileToken(''),
+    });
+  }
+
+  async function runEvaluate(
+    nextTranscript: string,
+    nextDuration: number,
+    nextPauses: number[],
+    nextTurn: 1 | 2,
+    verifiedTicket?: string,
+  ) {
     if (!nextTranscript.trim()) return;
+    const activeToken = turnstileTokenRef.current;
+    if (SITE_CONFIG.turnstileSiteKey && !activeToken && !verifiedTicket) {
+      setStatusMessage('Please wait for or complete the quick Cloudflare Turnstile verification below first.');
+      return;
+    }
     setEvaluating(true);
     try {
       const res = await fetch('/api/evaluate', {
@@ -126,6 +171,8 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
           rubricId: rubric.id,
           turn: nextTurn,
           previousProbe: nextTurn >= 2 ? evalResult?.followUpProbe : undefined,
+          turnstileToken: activeToken || undefined,
+          verifiedTicket,
           includeTts: audioPlaybackEnabled,
         }),
       });
@@ -157,6 +204,10 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
       setStatusMessage('Network error during evaluation.');
     } finally {
       setEvaluating(false);
+      if (!verifiedTicket && turnstileWidgetIdRef.current !== null && window.turnstile) {
+        window.turnstile.reset(turnstileWidgetIdRef.current);
+        setTurnstileToken('');
+      }
     }
   }
 
@@ -250,17 +301,28 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
           setStatusMessage('Transcribing mobile audio recording...');
           const fd = new FormData();
           fd.append('audio', blob, 'drill.webm');
+          if (turnstileTokenRef.current) fd.append('turnstileToken', turnstileTokenRef.current);
           try {
             const trRes = await fetch('/api/transcribe', { method: 'POST', body: fd });
-            const trData = (await trRes.json()) as { ok?: boolean; transcript?: string; error?: string };
+            const trData = (await trRes.json()) as {
+              ok?: boolean;
+              transcript?: string;
+              verifiedTicket?: string;
+              error?: string;
+            };
             if (trRes.ok && trData.transcript) {
               setTranscript(trData.transcript);
-              await runEvaluate(trData.transcript, elapsedSec, pausesRef.current, nextTurn);
+              await runEvaluate(trData.transcript, elapsedSec, pausesRef.current, nextTurn, trData.verifiedTicket);
             } else {
               setStatusMessage(trData.error || 'Mobile transcription unconfigured; paste text to score.');
             }
           } catch {
             setStatusMessage('Failed uploading audio; paste text directly to score.');
+          } finally {
+            if (turnstileWidgetIdRef.current !== null && window.turnstile) {
+              window.turnstile.reset(turnstileWidgetIdRef.current);
+              setTurnstileToken('');
+            }
           }
         }
       };
@@ -357,6 +419,13 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
 
   return (
     <div className="space-y-10">
+      {SITE_CONFIG.turnstileSiteKey ? (
+        <Script
+          src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
+          strategy="afterInteractive"
+          onReady={renderTurnstileWidget}
+        />
+      ) : null}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-7 rounded-2xl border border-slate-800 bg-[#0f172a]/90 p-5 sm:p-6 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -490,6 +559,8 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
               Duration: {durationSeconds}s • Words: {liveTelemetry.wordCount}
             </div>
           </div>
+
+          {SITE_CONFIG.turnstileSiteKey ? <div ref={turnstileRef} className="min-h-[65px]" /> : null}
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <MetricTile label="Pace (WPM)" value={String(liveTelemetry.wpm)} sub={liveTelemetry.pacingBand} />
