@@ -10,6 +10,8 @@ const CSP_DIRECTIVES = [
   "font-src 'self' data: https://fonts.gstatic.com https://cdn.paddle.com",
   "connect-src 'self' https://*.paddle.com https://challenges.cloudflare.com https://us.i.posthog.com https://us-assets.i.posthog.com https://eu.i.posthog.com https://eu-assets.i.posthog.com",
   "frame-src 'self' https://buy.paddle.com https://sandbox-buy.paddle.com https://challenges.cloudflare.com",
+  "child-src 'self' https://challenges.cloudflare.com blob:",
+  "worker-src 'self' blob:",
   "frame-ancestors 'self'",
   "base-uri 'self'",
   "form-action 'self'",

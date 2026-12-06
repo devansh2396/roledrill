@@ -59,10 +59,13 @@ async function callGeminiEvaluation(params: {
   const timeout = setTimeout(() => controller.abort(), 12000);
   try {
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(params.apiKey)}`,
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': params.apiKey,
+        },
         signal: controller.signal,
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: sysPrompt }] },
@@ -75,7 +78,10 @@ async function callGeminiEvaluation(params: {
         }),
       },
     );
-    if (!res.ok) return null;
+    if (!res.ok) {
+      console.warn('[roledrill-gemini-eval-status]', res.status);
+      return null;
+    }
     const data = (await res.json()) as {
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
     };
@@ -96,10 +102,13 @@ async function callGeminiProbeTts(apiKey: string, text: string): Promise<string 
   const timeout = setTimeout(() => controller.abort(), 9000);
   try {
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(apiKey)}`,
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent',
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
         signal: controller.signal,
         body: JSON.stringify({
           contents: [{ parts: [{ text: clipped }] }],
@@ -112,7 +121,10 @@ async function callGeminiProbeTts(apiKey: string, text: string): Promise<string 
         }),
       },
     );
-    if (!res.ok) return null;
+    if (!res.ok) {
+      console.warn('[roledrill-gemini-tts-status]', res.status);
+      return null;
+    }
     const data = (await res.json()) as {
       candidates?: Array<{
         content?: { parts?: Array<{ inlineData?: { mimeType?: string; data?: string } }> };

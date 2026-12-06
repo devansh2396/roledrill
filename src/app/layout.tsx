@@ -26,7 +26,7 @@ export const metadata: Metadata = {
     url: baseUrl,
     siteName: SITE_CONFIG.brandName,
     type: 'website',
-    images: [{ url: '/api/roast-card?format=og&score=44&verdict=STRONG_NO_HIRE', width: 1200, height: 630 }],
+    images: [{ url: '/opengraph-image', width: 1200, height: 630 }],
   },
   robots: { index: true, follow: true },
 };

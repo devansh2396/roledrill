@@ -47,6 +47,7 @@ declare global {
         },
       ) => string;
       reset: (widgetId: string) => void;
+      remove?: (widgetId: string) => void;
     };
     Paddle?: {
       Initialize?: (opts: { token: string }) => void;
@@ -147,6 +148,16 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
     });
   }
 
+  useEffect(() => {
+    renderTurnstileWidget();
+    return () => {
+      if (turnstileWidgetIdRef.current !== null && window.turnstile?.remove) {
+        window.turnstile.remove(turnstileWidgetIdRef.current);
+        turnstileWidgetIdRef.current = null;
+      }
+    };
+  }, []);
+
   async function runEvaluate(
     nextTranscript: string,
     nextDuration: number,
@@ -225,10 +236,15 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
     const next = getRubricById(nextId);
     setRubricId(nextId);
     setTurn(1);
+    setEvalResult(null);
     setTranscript(next.weakSample.transcript);
     setDurationSeconds(next.weakSample.durationSeconds);
     setPauseGapsMs(next.weakSample.pauseGapsMs);
-    void runEvaluate(next.weakSample.transcript, next.weakSample.durationSeconds, next.weakSample.pauseGapsMs, 1);
+    if (!SITE_CONFIG.turnstileSiteKey || turnstileTokenRef.current) {
+      void runEvaluate(next.weakSample.transcript, next.weakSample.durationSeconds, next.weakSample.pauseGapsMs, 1);
+    } else {
+      setStatusMessage('Instant sample telemetry loaded. Click "Score Edited Transcript" once verification completes for adaptive Gemini critique.');
+    }
   }
 
   function tickSilenceMonitor() {
@@ -520,15 +536,20 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
               type="button"
               onClick={() => {
                 setTurn(1);
+                setEvalResult(null);
                 setTranscript(rubric.weakSample.transcript);
                 setDurationSeconds(rubric.weakSample.durationSeconds);
                 setPauseGapsMs(rubric.weakSample.pauseGapsMs);
-                void runEvaluate(
-                  rubric.weakSample.transcript,
-                  rubric.weakSample.durationSeconds,
-                  rubric.weakSample.pauseGapsMs,
-                  1,
-                );
+                if (!SITE_CONFIG.turnstileSiteKey || turnstileTokenRef.current) {
+                  void runEvaluate(
+                    rubric.weakSample.transcript,
+                    rubric.weakSample.durationSeconds,
+                    rubric.weakSample.pauseGapsMs,
+                    1,
+                  );
+                } else {
+                  setStatusMessage('Instant sample telemetry loaded. Click "Score Edited Transcript" once verification completes for adaptive Gemini critique.');
+                }
               }}
               className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium px-3.5 py-2.5 text-xs sm:text-sm transition"
             >
@@ -540,15 +561,20 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
               type="button"
               onClick={() => {
                 setTurn(1);
+                setEvalResult(null);
                 setTranscript(rubric.strongSample.transcript);
                 setDurationSeconds(rubric.strongSample.durationSeconds);
                 setPauseGapsMs(rubric.strongSample.pauseGapsMs);
-                void runEvaluate(
-                  rubric.strongSample.transcript,
-                  rubric.strongSample.durationSeconds,
-                  rubric.strongSample.pauseGapsMs,
-                  1,
-                );
+                if (!SITE_CONFIG.turnstileSiteKey || turnstileTokenRef.current) {
+                  void runEvaluate(
+                    rubric.strongSample.transcript,
+                    rubric.strongSample.durationSeconds,
+                    rubric.strongSample.pauseGapsMs,
+                    1,
+                  );
+                } else {
+                  setStatusMessage('Instant sample telemetry loaded. Click "Score Edited Transcript" once verification completes for adaptive Gemini critique.');
+                }
               }}
               className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 font-medium px-3.5 py-2.5 text-xs sm:text-sm transition"
             >
