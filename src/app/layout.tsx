@@ -29,6 +29,9 @@ export const metadata: Metadata = {
     images: [{ url: '/opengraph-image', width: 1200, height: 630 }],
   },
   robots: { index: true, follow: true },
+  verification: {
+    google: 'XeMkywcu4v81DW9S9Yj1NmhrWhu7WJzU1HCUuc34SK0',
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
