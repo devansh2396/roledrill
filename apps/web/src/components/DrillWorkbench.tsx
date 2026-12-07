@@ -199,36 +199,7 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
 
   useEffect(() => {
     renderTurnstileWidget();
-    async function handleShareScore() {
-    const shareText = `RoleDrill Bar-Raiser Verdict: ${displayScore}/100 (${VERDICT_LABEL[displayVerdict]}) on ${rubric.shortLabel} — test your behavioral answer free: https://roledrill-web.vercel.app/mock/${rubric.id}`;
-    const shareUrl = `https://roledrill-web.vercel.app/mock/${rubric.id}`;
-    captureEvent('roledrill_roast_card_shared', {
-      rubricId: rubric.id,
-      score: displayScore,
-      verdict: displayVerdict,
-    });
-    try {
-      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-        await navigator.share({
-          title: `RoleDrill Verdict: ${displayScore}/100 (${VERDICT_LABEL[displayVerdict]})`,
-          text: shareText,
-          url: shareUrl,
-        });
-        setShareCopied(true);
-        setTimeout(() => setShareCopied(false), 2500);
-        return;
-      }
-      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(shareText);
-        setShareCopied(true);
-        setTimeout(() => setShareCopied(false), 2500);
-      }
-    } catch {
-      // User dismissed share sheet cleanly
-    }
-  }
-
-  return () => {
+    return () => {
       if (turnstileWidgetIdRef.current !== null && window.turnstile?.remove) {
         window.turnstile.remove(turnstileWidgetIdRef.current);
         turnstileWidgetIdRef.current = null;
@@ -722,36 +693,7 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
           <div className="flex flex-wrap gap-2">
             {BEHAVIORAL_RUBRICS.map((item) => {
               const locked = item.tier === 'sprint' && !passToken;
-              async function handleShareScore() {
-    const shareText = `RoleDrill Bar-Raiser Verdict: ${displayScore}/100 (${VERDICT_LABEL[displayVerdict]}) on ${rubric.shortLabel} — test your behavioral answer free: https://roledrill-web.vercel.app/mock/${rubric.id}`;
-    const shareUrl = `https://roledrill-web.vercel.app/mock/${rubric.id}`;
-    captureEvent('roledrill_roast_card_shared', {
-      rubricId: rubric.id,
-      score: displayScore,
-      verdict: displayVerdict,
-    });
-    try {
-      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-        await navigator.share({
-          title: `RoleDrill Verdict: ${displayScore}/100 (${VERDICT_LABEL[displayVerdict]})`,
-          text: shareText,
-          url: shareUrl,
-        });
-        setShareCopied(true);
-        setTimeout(() => setShareCopied(false), 2500);
-        return;
-      }
-      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(shareText);
-        setShareCopied(true);
-        setTimeout(() => setShareCopied(false), 2500);
-      }
-    } catch {
-      // User dismissed share sheet cleanly
-    }
-  }
-
-  return (
+              return (
                 <button
                   key={item.id}
                   type="button"
@@ -1006,6 +948,24 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
                   {shareCopied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Share2 className="w-3.5 h-3.5 text-cyan-300" />}
                   {shareCopied ? 'Copied Verdict!' : 'Share Score'}
                 </button>
+                <a
+                  href={`https://x.com/intent/tweet?text=${encodeURIComponent(`RoleDrill Bar-Raiser Verdict: ${displayScore}/100 (${VERDICT_LABEL[displayVerdict]}) on ${rubric.shortLabel} — practice behavioral rounds free:`)}&url=${encodeURIComponent(`https://roledrill-web.vercel.app/mock/${rubric.id}`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => captureEvent('roledrill_shared_x', { rubricId: rubric.id, score: displayScore })}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 hover:border-cyan-400/60 px-3 py-1.5 text-xs font-semibold text-slate-200 transition"
+                >
+                  Post on X
+                </a>
+                <a
+                  href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(`https://roledrill-web.vercel.app/mock/${rubric.id}`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => captureEvent('roledrill_shared_linkedin', { rubricId: rubric.id, score: displayScore })}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 hover:border-cyan-400/60 px-3 py-1.5 text-xs font-semibold text-slate-200 transition"
+                >
+                  Share on LinkedIn
+                </a>
               </div>
               <span className="text-[11px] text-slate-500">ShipCraft Labs</span>
             </div>

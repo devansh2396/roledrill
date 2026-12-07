@@ -15,7 +15,11 @@
 - https://roledrill-web.vercel.app/mock/pm-executive-stakes
 - https://roledrill-web.vercel.app/compare/roledrill-vs-chatgpt-voice
 - https://roledrill-web.vercel.app/compare/roledrill-vs-interview-copilots
+- https://roledrill-web.vercel.app/guides
 - https://roledrill-web.vercel.app/guides/amazon-l6-bar-raiser-rubric
+- https://roledrill-web.vercel.app/guides/meta-e5-e6-behavioral-rubric
+- https://roledrill-web.vercel.app/guides/google-l5-googleyness-leadership-rubric
+- https://roledrill-web.vercel.app/guides/senior-pm-behavioral-executive-rubric
 
 ## Pricing & Guarantees
 - Free Diagnostic: $0 (1-question live audio roast, no signup required)
