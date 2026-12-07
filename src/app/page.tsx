@@ -56,6 +56,42 @@ export default function HomePage() {
         </div>
       </section>
 
+      <section className="space-y-4">
+        <h2 className="text-lg font-bold text-white">Bar-Raiser Guides &amp; Comparisons</h2>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <Link
+            href="/compare/roledrill-vs-chatgpt-voice"
+            className="rounded-xl border border-slate-800 bg-[#0f172a]/70 hover:border-cyan-400/60 p-4 transition block"
+          >
+            <div className="text-xs font-semibold text-cyan-400">Comparison</div>
+            <div className="mt-1 font-bold text-white text-sm">RoleDrill vs ChatGPT Voice</div>
+            <p className="mt-1.5 text-xs text-slate-400">
+              Why polite general chat fails L6 ownership while deterministic acoustic telemetry catches weak stories.
+            </p>
+          </Link>
+          <Link
+            href="/compare/roledrill-vs-interview-copilots"
+            className="rounded-xl border border-slate-800 bg-[#0f172a]/70 hover:border-cyan-400/60 p-4 transition block"
+          >
+            <div className="text-xs font-semibold text-cyan-400">Policy &amp; Value</div>
+            <div className="mt-1 font-bold text-white text-sm">RoleDrill vs Live Copilots</div>
+            <p className="mt-1.5 text-xs text-slate-400">
+              Zero in-call screen overlays and a capped $39 Sprint Pass instead of $150/mo renewal traps.
+            </p>
+          </Link>
+          <Link
+            href="/guides/amazon-l6-bar-raiser-rubric"
+            className="rounded-xl border border-slate-800 bg-[#0f172a]/70 hover:border-cyan-400/60 p-4 transition block"
+          >
+            <div className="text-xs font-semibold text-cyan-400">Field Checklist</div>
+            <div className="mt-1 font-bold text-white text-sm">Amazon L6 Bar-Raiser Rubric</div>
+            <p className="mt-1.5 text-xs text-slate-400">
+              Ownership (&quot;I vs we&quot;), &lt;30% backstory rule, quantified impact, and Turn-2 probe prep.
+            </p>
+          </Link>
+        </div>
+      </section>
+
       <footer className="border-t border-slate-800 pt-6 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
         <div>
           {SITE_CONFIG.brandName} by {SITE_CONFIG.companyName} • Practice tool (zero in-call overlays) • Support:{' '}

@@ -9,10 +9,13 @@
 - Pacing (WPM), filler density, and real Web Audio RMS pause gaps
 - Side-by-side 44/100 -> 89/100 Bar-Raiser rewrite & downloadable 9:16 Roast Card PNG
 
-## Practice Tracks (Public Zero-Login Diagnostics)
+## Practice Tracks & Comparisons (Public Zero-Login Resources)
 - https://roledrill-web.vercel.app/mock/amazon-l6-ownership
 - https://roledrill-web.vercel.app/mock/staff-eng-conflict
 - https://roledrill-web.vercel.app/mock/pm-executive-stakes
+- https://roledrill-web.vercel.app/compare/roledrill-vs-chatgpt-voice
+- https://roledrill-web.vercel.app/compare/roledrill-vs-interview-copilots
+- https://roledrill-web.vercel.app/guides/amazon-l6-bar-raiser-rubric
 
 ## Pricing & Guarantees
 - Free Diagnostic: $0 (1-question live audio roast, no signup required)
