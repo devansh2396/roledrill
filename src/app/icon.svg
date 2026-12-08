@@ -1,0 +1,21 @@
+<svg viewBox="0 0 128 128" width="128" height="128" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="128" height="128" rx="28" fill="#09090B"/>
+  <rect x="2" y="2" width="124" height="124" rx="26" stroke="#1F2937" stroke-width="2"/>
+  <g transform="translate(21, 21) scale(0.7167)">
+    
+  <defs>
+    <linearGradient id="fav-top-dark" x1="18" y1="14" x2="99" y2="69" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="55%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="fav-bot-dark" x1="21" y1="51" x2="102" y2="106" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#D4D4D8"/>
+    </linearGradient>
+  </defs>
+  <path d="M99 14 L42 14 L18 38 L18 47 L40 69 L44 69 L62 51 L49 51 L39.5 41.5 L49 32 L81 32 Z" fill="url(#fav-top-dark)" stroke="rgba(255,255,255,0.16)" stroke-width="0.8"/>
+  <path d="M21 106 L78 106 L102 82 L102 73 L80 51 L76 51 L58 69 L71 69 L80.5 78.5 L71 88 L39 88 Z" fill="url(#fav-bot-dark)" stroke="rgba(255,255,255,0.16)" stroke-width="0.8"/>
+
+  </g>
+</svg>
