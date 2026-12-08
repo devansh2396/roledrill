@@ -632,8 +632,8 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
   }
 
   async function handleShareScore() {
-    const shareText = `RoleDrill Bar-Raiser Verdict: ${displayScore}/100 (${VERDICT_LABEL[displayVerdict]}) on ${rubric.shortLabel} — test your behavioral answer free: https://roledrill-web.vercel.app/mock/${rubric.id}`;
-    const shareUrl = `https://roledrill-web.vercel.app/mock/${rubric.id}`;
+    const shareText = `RoleDrill Bar-Raiser Verdict: ${displayScore}/100 (${VERDICT_LABEL[displayVerdict]}) on ${rubric.shortLabel} — test your behavioral answer free: https://roledrill.vespori.com/mock/${rubric.id}`;
+    const shareUrl = `https://roledrill.vespori.com/mock/${rubric.id}`;
     captureEvent('roledrill_roast_card_shared', {
       rubricId: rubric.id,
       score: displayScore,
@@ -949,7 +949,7 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
                   {shareCopied ? 'Copied Verdict!' : 'Share Score'}
                 </button>
                 <a
-                  href={`https://x.com/intent/tweet?text=${encodeURIComponent(`RoleDrill Bar-Raiser Verdict: ${displayScore}/100 (${VERDICT_LABEL[displayVerdict]}) on ${rubric.shortLabel} — practice behavioral rounds free:`)}&url=${encodeURIComponent(`https://roledrill-web.vercel.app/mock/${rubric.id}`)}`}
+                  href={`https://x.com/intent/tweet?text=${encodeURIComponent(`RoleDrill Bar-Raiser Verdict: ${displayScore}/100 (${VERDICT_LABEL[displayVerdict]}) on ${rubric.shortLabel} — practice behavioral rounds free:`)}&url=${encodeURIComponent(`https://roledrill.vespori.com/mock/${rubric.id}`)}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => captureEvent('roledrill_shared_x', { rubricId: rubric.id, score: displayScore })}
@@ -958,7 +958,7 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
                   Post on X
                 </a>
                 <a
-                  href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(`https://roledrill-web.vercel.app/mock/${rubric.id}`)}`}
+                  href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(`https://roledrill.vespori.com/mock/${rubric.id}`)}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => captureEvent('roledrill_shared_linkedin', { rubricId: rubric.id, score: displayScore })}

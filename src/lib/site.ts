@@ -2,7 +2,7 @@ export const SITE_CONFIG = {
   brandName: 'RoleDrill',
   companyName: 'ShipCraft Labs',
   supportEmail: 'devansh@vespori.com',
-  defaultUrl: process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://roledrill-web.vercel.app',
+  defaultUrl: process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://roledrill.vespori.com',
   turnstileSiteKey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() || '',
   pricing: {
     sprintPassUsd: 39,

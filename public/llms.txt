@@ -10,16 +10,16 @@
 - Side-by-side 44/100 -> 89/100 Bar-Raiser rewrite & downloadable 9:16 Roast Card PNG
 
 ## Practice Tracks & Comparisons (Public Zero-Login Resources)
-- https://roledrill-web.vercel.app/mock/amazon-l6-ownership
-- https://roledrill-web.vercel.app/mock/staff-eng-conflict
-- https://roledrill-web.vercel.app/mock/pm-executive-stakes
-- https://roledrill-web.vercel.app/compare/roledrill-vs-chatgpt-voice
-- https://roledrill-web.vercel.app/compare/roledrill-vs-interview-copilots
-- https://roledrill-web.vercel.app/guides
-- https://roledrill-web.vercel.app/guides/amazon-l6-bar-raiser-rubric
-- https://roledrill-web.vercel.app/guides/meta-e5-e6-behavioral-rubric
-- https://roledrill-web.vercel.app/guides/google-l5-googleyness-leadership-rubric
-- https://roledrill-web.vercel.app/guides/senior-pm-behavioral-executive-rubric
+- https://roledrill.vespori.com/mock/amazon-l6-ownership
+- https://roledrill.vespori.com/mock/staff-eng-conflict
+- https://roledrill.vespori.com/mock/pm-executive-stakes
+- https://roledrill.vespori.com/compare/roledrill-vs-chatgpt-voice
+- https://roledrill.vespori.com/compare/roledrill-vs-interview-copilots
+- https://roledrill.vespori.com/guides
+- https://roledrill.vespori.com/guides/amazon-l6-bar-raiser-rubric
+- https://roledrill.vespori.com/guides/meta-e5-e6-behavioral-rubric
+- https://roledrill.vespori.com/guides/google-l5-googleyness-leadership-rubric
+- https://roledrill.vespori.com/guides/senior-pm-behavioral-executive-rubric
 
 ## Pricing & Guarantees
 - Free Diagnostic: $0 (1-question live audio roast, no signup required)
