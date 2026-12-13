@@ -51,12 +51,15 @@ export async function POST(request: Request) {
       event_id?: string;
       event_type?: string;
       occurred_at?: string;
-      data?: { id?: string; customer_id?: string; status?: string };
+      data?: { id?: string; customer_id?: string; status?: string; custom_data?: Record<string, unknown> };
     };
+    const affiliateRef =
+      typeof parsed.data?.custom_data?.affiliateRef === 'string' ? parsed.data.custom_data.affiliateRef : null;
     console.info('[roledrill-paddle-webhook]', {
       event_id: parsed.event_id ?? null,
       event_type: parsed.event_type ?? null,
       status: parsed.data?.status ?? null,
+      affiliate_ref: affiliateRef,
     });
   } catch {
     // Verified signature still returns 200 to prevent unnecessary retries

@@ -58,7 +58,12 @@ declare global {
           data?: { transaction_id?: string; customer?: { email?: string } };
         }) => void;
       }) => void;
-      Checkout?: { open: (opts: { items: Array<{ priceId: string; quantity: number }> }) => void };
+      Checkout?: {
+        open: (opts: {
+          items: Array<{ priceId: string; quantity: number }>;
+          customData?: Record<string, string>;
+        }) => void;
+      };
     };
   }
 }
@@ -95,6 +100,7 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
   const [manualPassCode, setManualPassCode] = useState('');
   const [passNotice, setPassNotice] = useState<string | null>(null);
   const [shareCopied, setShareCopied] = useState(false);
+  const [affiliateRef, setAffiliateRef] = useState<string | null>(null);
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -124,6 +130,23 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
     try {
       const savedUsed = Number(localStorage.getItem('roledrill_free_drills_used') || '0');
       if (Number.isFinite(savedUsed) && savedUsed > 0) setFreeDrillsUsed(savedUsed);
+
+      const urlParams = new URLSearchParams(window.location.search);
+      const rawRef = (urlParams.get('ref') || urlParams.get('via') || '').trim().toLowerCase();
+      if (/^[a-z0-9_-]{1,40}$/.test(rawRef)) {
+        localStorage.setItem('roledrill_affiliate_ref', rawRef);
+        localStorage.setItem('roledrill_affiliate_ref_exp', String(Date.now() + 30 * 86400_000));
+        setAffiliateRef(rawRef);
+      } else {
+        const storedRef = (localStorage.getItem('roledrill_affiliate_ref') || '').trim().toLowerCase();
+        const storedExp = Number(localStorage.getItem('roledrill_affiliate_ref_exp') || '0');
+        if (/^[a-z0-9_-]{1,40}$/.test(storedRef) && storedExp > Date.now()) {
+          setAffiliateRef(storedRef);
+        } else if (storedRef || storedExp) {
+          localStorage.removeItem('roledrill_affiliate_ref');
+          localStorage.removeItem('roledrill_affiliate_ref_exp');
+        }
+      }
       const savedPass = localStorage.getItem('roledrill_pass_token') || '';
       if (savedPass.startsWith('rdp_')) {
         void fetch('/api/pass/verify', {
@@ -570,6 +593,7 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
       label,
       priceIdConfigured: Boolean(priceId),
       paddleReady,
+      affiliateRef: affiliateRef || undefined,
     });
     if (paddleReady && window.Paddle?.Initialize && window.Paddle?.Checkout) {
       if (!paddleInitializedRef.current) {
@@ -604,7 +628,11 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
                     setCheckoutNotice(
                       `Sprint Pass active! Save your Recovery Code in case you switch devices: ${claim.passToken}`,
                     );
-                    captureEvent('roledrill_pass_unlocked', { plan: claim.plan || 'sprint_30d', source: 'paddle_checkout' });
+                    captureEvent('roledrill_pass_unlocked', {
+                      plan: claim.plan || 'sprint_30d',
+                      source: 'paddle_checkout',
+                      affiliateRef: affiliateRef || undefined,
+                    });
                   } else {
                     setCheckoutNotice(
                       claim.error || `Payment completed (${txId}). Email ${SITE_CONFIG.supportEmail} if unlock delayed.`,
@@ -616,14 +644,20 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
                 });
             } else if (evt?.name === 'checkout.error') {
               setCheckoutNotice(
-                `Paddle checkout domain approval is finalizing in review. Email ${SITE_CONFIG.supportEmail} (subject: RoleDrill Sprint Pass Invoice) for an instant Paddle payment link with immediate pass activation.`,
+                `Could not open Paddle checkout overlay (check pop-up/ad blockers). Email ${SITE_CONFIG.supportEmail} for an instant direct Paddle payment link.`,
               );
             }
           },
         });
         paddleInitializedRef.current = true;
       }
-      window.Paddle.Checkout.open({ items: [{ priceId, quantity: 1 }] });
+      window.Paddle.Checkout.open({
+        items: [{ priceId, quantity: 1 }],
+        customData: {
+          plan: label,
+          ...(affiliateRef ? { affiliateRef } : {}),
+        },
+      });
       return;
     }
     setCheckoutNotice(
