@@ -23,6 +23,7 @@
 - https://roledrill.vespori.com/guides/star-method-i-vs-we-ownership-senior-interviews
 - https://roledrill.vespori.com/guides/staff-engineer-disagree-and-commit-behavioral-examples
 - https://roledrill.vespori.com/guides/engineering-manager-behavioral-interview-rubric
+- https://roledrill.vespori.com/partners
 
 ## Pricing & Guarantees
 - Free Diagnostic: $0 (1-question live audio roast, no signup required)

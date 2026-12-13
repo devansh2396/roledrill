@@ -23,6 +23,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${base}/guides/star-method-i-vs-we-ownership-senior-interviews`, lastModified: now, changeFrequency: 'weekly', priority: 0.8 },
     { url: `${base}/guides/staff-engineer-disagree-and-commit-behavioral-examples`, lastModified: now, changeFrequency: 'weekly', priority: 0.8 },
     { url: `${base}/guides/engineering-manager-behavioral-interview-rubric`, lastModified: now, changeFrequency: 'weekly', priority: 0.8 },
+    { url: `${base}/partners`, lastModified: now, changeFrequency: 'monthly', priority: 0.75 },
     { url: `${base}/terms`, lastModified: now, changeFrequency: 'monthly', priority: 0.3 },
     { url: `${base}/privacy`, lastModified: now, changeFrequency: 'monthly', priority: 0.3 },
     { url: `${base}/refund`, lastModified: now, changeFrequency: 'monthly', priority: 0.3 },

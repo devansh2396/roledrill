@@ -90,6 +90,7 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
   const [statusMessage, setStatusMessage] = useState('Ready: speak live or run a 1-click Bar-Raiser simulation.');
   const [evaluating, setEvaluating] = useState(false);
   const [evalResult, setEvalResult] = useState<EvaluationResponse | null>(null);
+  const [paywallPrompt, setPaywallPrompt] = useState<string | null>(null);
   const [checkoutNotice, setCheckoutNotice] = useState<string | null>(null);
   const [turnstileToken, setTurnstileToken] = useState('');
   const [passToken, setPassToken] = useState('');
@@ -240,15 +241,16 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
     if (!nextTranscript.trim()) return;
     const activePass = passTokenRef.current;
     if (!activePass && rubric.tier === 'sprint') {
-      setStatusMessage(
-        `This ${rubric.shortLabel} rubric requires the $39 30-Day Sprint Pass (instant deterministic preview remains unlocked). Unlock below or pick a Free rubric.`,
-      );
+      const msg = `The ${rubric.shortLabel} rubric requires the $39 30-Day Sprint Pass (120 mins across all 8 L5/L6/Staff/EM rounds, zero auto-renewal).`;
+      setPaywallPrompt(msg);
+      setStatusMessage(msg);
       return;
     }
     if (!activePass && freeDrillsUsed >= 1 && !verifiedTicket) {
-      setStatusMessage(
-        'Free adaptive Bar-Raiser round used (1/1). Unlock the $39 30-Day Sprint Pass below for 120 mins + all 8 rubrics, or continue instant telemetry previews free.',
-      );
+      const msg =
+        'Your 1/1 free adaptive Gemini Bar-Raiser round is complete. Unlock the $39 30-Day Sprint Pass for 120 mins across all 8 rubrics.';
+      setPaywallPrompt(msg);
+      setStatusMessage(msg);
       return;
     }
     const activeToken = turnstileTokenRef.current;
@@ -281,6 +283,7 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
       }
       const data = (await res.json()) as EvaluationResponse;
       setEvalResult(data);
+      setPaywallPrompt(null);
       if (!activePass) {
         const nextCount = freeDrillsUsed + 1;
         setFreeDrillsUsed(nextCount);
@@ -332,6 +335,7 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
     setRubricId(nextId);
     setTurn(1);
     setEvalResult(null);
+    setPaywallPrompt(null);
     setTranscript(next.weakSample.transcript);
     setDurationSeconds(next.weakSample.durationSeconds);
     setPauseGapsMs(next.weakSample.pauseGapsMs);
@@ -573,6 +577,7 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
         return;
       }
       setPassToken(clean);
+      setPaywallPrompt(null);
       setPassPlan(data.plan || 'sprint_30d');
       setPassExpiresAt(data.expiresAt || null);
       try {
@@ -618,6 +623,7 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
                   };
                   if (r.ok && claim.ok && claim.passToken) {
                     setPassToken(claim.passToken);
+                    setPaywallPrompt(null);
                     setPassPlan(claim.plan || 'sprint_30d');
                     setPassExpiresAt(claim.expiresAt || null);
                     try {
@@ -856,6 +862,24 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
             placeholder="Speak into mic or paste an interview answer to evaluate..."
           />
 
+          {paywallPrompt && !passToken ? (
+            <div className="rounded-xl border border-cyan-400/50 bg-cyan-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <p className="text-xs font-medium text-cyan-100 leading-relaxed">{paywallPrompt}</p>
+                <p className="text-[11px] text-cyan-300/80">
+                  120 mins &bull; Zero auto-renewal &bull; 14-day 100% refund via Paddle
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleCheckout(SITE_CONFIG.paddle.sprintPriceId, '$39 30-Day Sprint Pass')}
+                className="shrink-0 rounded-xl bg-cyan-400 hover:bg-cyan-300 px-4 py-2 text-xs font-bold text-slate-950 transition"
+              >
+                Unlock All 8 Rubrics — $39
+              </button>
+            </div>
+          ) : null}
+
           <div className="flex flex-wrap items-center justify-between gap-3">
             <button
               type="button"
@@ -956,6 +980,21 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
                 {evalResult?.rewrittenAnswer || rubric.strongRewriteTemplate}
               </p>
             </div>
+
+            {!passToken && evalResult ? (
+              <div className="rounded-xl border border-cyan-400/45 bg-cyan-500/10 p-3.5 flex flex-col gap-2.5">
+                <p className="text-xs text-cyan-100 leading-relaxed">
+                  Want 120 mins across all 8 L5/L6/Staff/EM rubrics with live voice interruptions?
+                </p>
+                <button
+                  type="button"
+                  onClick={() => handleCheckout(SITE_CONFIG.paddle.sprintPriceId, '$39 30-Day Sprint Pass')}
+                  className="w-full rounded-lg bg-cyan-400 hover:bg-cyan-300 py-2 text-xs font-bold text-slate-950 transition"
+                >
+                  Unlock 30-Day Sprint Pass — $39
+                </button>
+              </div>
+            ) : null}
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
               <div className="flex flex-wrap items-center gap-2">

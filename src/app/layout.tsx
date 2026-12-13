@@ -84,6 +84,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <Link href="/guides" className="hover:text-white">
                 Rubric Guides
               </Link>
+              <Link href="/partners" className="hover:text-white">
+                35% Partner Program
+              </Link>
               <Link href="/compare/roledrill-vs-chatgpt-voice" className="hover:text-white">
                 vs ChatGPT Voice
               </Link>
