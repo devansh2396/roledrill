@@ -56,6 +56,33 @@ const GUIDES = [
     ctaHref: '/mock/pm-executive-stakes',
     ctaLabel: 'Practice Senior PM Round',
   },
+  {
+    href: '/guides/star-method-i-vs-we-ownership-senior-interviews',
+    badge: 'L5 / L6 / Staff · Ownership & STAR',
+    title: 'Why Saying "We" Fails Senior Engineering Interviews: The 60/40 STAR Ownership Guide',
+    summary:
+      'Cutting backstory below 30%, separating personal decisions from team context, and turning 44/100 answers into 89/100 Bar-Raiser signals.',
+    ctaHref: '/mock/amazon-l6-ownership',
+    ctaLabel: 'Practice Ownership Free',
+  },
+  {
+    href: '/guides/staff-engineer-disagree-and-commit-behavioral-examples',
+    badge: 'Staff / E6 · Disagree & Commit',
+    title: 'Staff Engineer Behavioral Interview: Disagree & Commit Trade-Off Examples (L6/E6)',
+    summary:
+      'Steelmanning opposing executive proposals, settling architecture deadlocks with 48-hour benchmarks, and defending Turn-2 follow-up probes.',
+    ctaHref: '/mock/staff-eng-conflict',
+    ctaLabel: 'Practice Staff Conflict Free',
+  },
+  {
+    href: '/guides/engineering-manager-behavioral-interview-rubric',
+    badge: 'Engineering Manager · People & Delivery',
+    title: 'Engineering Manager (EM) Behavioral Interview Rubric: Scope, People & Delivery Signals',
+    summary:
+      'Replacing IC heroics with observable calibration plans, accountability boundaries, and team-level delivery predictability deltas.',
+    ctaHref: '/mock/em-underperformer',
+    ctaLabel: 'Practice EM People Bar',
+  },
 ];
 
 export default function GuidesHubPage() {
