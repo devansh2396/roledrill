@@ -19,6 +19,7 @@ export async function GET() {
         process.env.NEXT_PUBLIC_PADDLE_COHORT_PRICE_ID?.trim(),
     ),
     posthogConfigured: Boolean(process.env.NEXT_PUBLIC_POSTHOG_KEY?.trim()),
+    blobConfigured: Boolean(process.env.BLOB_READ_WRITE_TOKEN?.trim()),
     timestamp: new Date().toISOString(),
   });
 }

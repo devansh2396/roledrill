@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { savePrivateRecord } from '@/lib/blob-store';
 import { verifySprintPassToken } from '@/lib/pass-token';
 import {
   createSlidingWindowLimiter,
@@ -242,6 +243,22 @@ export async function POST(request: Request) {
   else if (finalScore < 73) verdict = 'LEAN_NO_HIRE';
   else if (finalScore < 85) verdict = 'LEAN_HIRE';
   else verdict = 'STRONG_HIRE';
+
+  try {
+    const prefix = internalTraffic ? 'roledrill-drills/internal' : 'roledrill-drills/external';
+    await savePrivateRecord(prefix, {
+      rubricId: rubric.id,
+      turn,
+      score: finalScore,
+      verdict,
+      evaluatorMode,
+      passActive: passCheck.valid,
+      wordCount: telemetry.wordCount,
+      internal: internalTraffic,
+    });
+  } catch {
+    // Telemetry persistence must never interrupt drill evaluation responses
+  }
 
   return NextResponse.json({
     ok: true,

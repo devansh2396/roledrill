@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
+import { savePrivateRecord } from '@/lib/blob-store';
 
 export const runtime = 'nodejs';
 
@@ -61,6 +62,23 @@ export async function POST(request: Request) {
       status: parsed.data?.status ?? null,
       affiliate_ref: affiliateRef,
     });
+    try {
+      await savePrivateRecord(
+        'roledrill-payments',
+        {
+          eventId: parsed.event_id ?? null,
+          eventType: parsed.event_type ?? null,
+          transactionId: parsed.data?.id ?? null,
+          customerId: parsed.data?.customer_id ?? null,
+          status: parsed.data?.status ?? null,
+          affiliateRef,
+          occurredAt: parsed.occurred_at ?? null,
+        },
+        parsed.event_id || parsed.data?.id || undefined,
+      );
+    } catch {
+      // Telemetry failures never fail verified Paddle webhooks
+    }
   } catch {
     // Verified signature still returns 200 to prevent unnecessary retries
   }

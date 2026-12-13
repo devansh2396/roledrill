@@ -2,10 +2,10 @@
 
 import Link from 'next/link';
 import Script from 'next/script';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Download, Keyboard, Mic, Play, RotateCcw, Share2, ShieldCheck, Square, Volume2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Check, Download, Keyboard, Mail, Mic, Play, RotateCcw, Share2, ShieldCheck, Square, Volume2 } from 'lucide-react';
 import { captureEvent } from '@/lib/posthog';
-import { BEHAVIORAL_RUBRICS, getRubricById, type BehavioralRubric } from '@/lib/rubrics';
+import { BEHAVIORAL_RUBRICS, buildDeterministicEvaluation, getRubricById, type BehavioralRubric } from '@/lib/rubrics';
 import { SITE_CONFIG } from '@/lib/site';
 import { analyzeInterviewTranscript, type TranscriptAnalysis } from '@/lib/telemetry';
 
@@ -102,6 +102,10 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
   const [passNotice, setPassNotice] = useState<string | null>(null);
   const [shareCopied, setShareCopied] = useState(false);
   const [affiliateRef, setAffiliateRef] = useState<string | null>(null);
+  const [leadEmail, setLeadEmail] = useState('');
+  const [leadSaving, setLeadSaving] = useState(false);
+  const [leadNotice, setLeadNotice] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [honeypot, setHoneypot] = useState('');
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -240,6 +244,39 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
   ) {
     if (!nextTranscript.trim()) return;
     const activePass = passTokenRef.current;
+    const isSampleText =
+      nextTranscript.trim() === rubric.weakSample.transcript.trim() ||
+      nextTranscript.trim() === rubric.strongSample.transcript.trim();
+
+    if (isSampleText && !activePass) {
+      const telemetry = analyzeInterviewTranscript({
+        transcript: nextTranscript,
+        durationSeconds: nextDuration,
+        pauseGapsMs: nextPauses,
+      });
+      const sampleEval = buildDeterministicEvaluation(rubric, telemetry, nextTurn);
+      setPaywallPrompt(null);
+      setEvalResult({
+        score: telemetry.baselineScore,
+        verdict: telemetry.verdict,
+        telemetry,
+        critiqueBullets: sampleEval.critiqueBullets,
+        followUpProbe: sampleEval.followUpProbe,
+        rewrittenAnswer: sampleEval.rewrittenAnswer,
+        evaluatorMode: 'deterministic_fallback',
+        probeAudioDataUrl: null,
+      });
+      captureEvent('roledrill_sample_previewed', {
+        rubricId: rubric.id,
+        score: telemetry.baselineScore,
+        verdict: telemetry.verdict,
+      });
+      setStatusMessage(
+        'Instant demo scored (your 1/1 free personal round is still untouched). Tap "Start Live Mic Drill" or "Type / Paste My Story" above to score YOUR real story.',
+      );
+      return;
+    }
+
     if (!activePass && rubric.tier === 'sprint') {
       const msg = `The ${rubric.shortLabel} rubric requires the $39 30-Day Sprint Pass (120 mins across all 8 L5/L6/Staff/EM rounds, zero auto-renewal).`;
       setPaywallPrompt(msg);
@@ -671,6 +708,49 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
     );
   }
 
+  async function handleLeadSubmit(e: FormEvent) {
+    e.preventDefault();
+    setLeadSaving(true);
+    setLeadNotice(null);
+    try {
+      const res = await fetch('/api/lead', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: leadEmail,
+          rubricId: rubric.id,
+          score: displayScore,
+          verdict: displayVerdict,
+          rewrittenAnswer: evalResult?.rewrittenAnswer || rubric.strongRewriteTemplate,
+          affiliateRef: affiliateRef || undefined,
+          source: 'verdict_card',
+          companyWebsite: honeypot,
+        }),
+      });
+      const json = (await res.json()) as { ok?: boolean; message?: string; error?: string };
+      if (!res.ok || !json.ok) {
+        setLeadNotice({ ok: false, msg: json.error || 'Please enter a valid email address.' });
+      } else {
+        setLeadNotice({
+          ok: true,
+          msg:
+            json.message ||
+            `Saved! We will send your 89/100 rewrite + 6-question prep checklist from ${SITE_CONFIG.supportEmail}.`,
+        });
+        captureEvent('roledrill_lead_submitted', {
+          rubricId: rubric.id,
+          score: displayScore,
+          affiliateRef: affiliateRef || undefined,
+        });
+        setLeadEmail('');
+      }
+    } catch {
+      setLeadNotice({ ok: false, msg: `Network error saving request. Email ${SITE_CONFIG.supportEmail}.` });
+    } finally {
+      setLeadSaving(false);
+    }
+  }
+
   async function handleShareScore() {
     const shareText = `RoleDrill Bar-Raiser Verdict: ${displayScore}/100 (${VERDICT_LABEL[displayVerdict]}) on ${rubric.shortLabel} — test your behavioral answer free: https://roledrill.vespori.com/mock/${rubric.id}`;
     const shareUrl = `https://roledrill.vespori.com/mock/${rubric.id}`;
@@ -881,14 +961,22 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
           ) : null}
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <button
-              type="button"
-              disabled={evaluating || !transcript.trim()}
-              onClick={() => void runEvaluate(transcript, durationSeconds, pauseGapsMs, turn)}
-              className="rounded-xl bg-slate-100 hover:bg-white disabled:opacity-40 text-slate-950 font-semibold px-4 py-2 text-xs sm:text-sm transition"
-            >
-              {evaluating ? 'Scoring Answer...' : passToken ? 'Score My Answer' : 'Score My Answer (Free)'}
-            </button>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                disabled={evaluating || !transcript.trim()}
+                onClick={() => void runEvaluate(transcript, durationSeconds, pauseGapsMs, turn)}
+                className="rounded-xl bg-slate-100 hover:bg-white disabled:opacity-40 text-slate-950 font-semibold px-4 py-2 text-xs sm:text-sm transition"
+              >
+                {evaluating ? 'Scoring Answer...' : passToken ? 'Score My Answer' : 'Score My Answer (Free)'}
+              </button>
+              {SITE_CONFIG.turnstileSiteKey &&
+              !turnstileToken &&
+              transcript.trim() !== rubric.weakSample.transcript.trim() &&
+              transcript.trim() !== rubric.strongSample.transcript.trim() ? (
+                <span className="text-[11px] text-amber-300">Verifying browser security check below...</span>
+              ) : null}
+            </div>
             <div className="text-xs text-slate-400 font-mono">
               Duration: {durationSeconds}s • Words: {liveTelemetry.wordCount}
             </div>
@@ -995,6 +1083,49 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
                 </button>
               </div>
             ) : null}
+
+            <form
+              onSubmit={(e) => void handleLeadSubmit(e)}
+              className="rounded-xl border border-slate-700/90 bg-slate-950/75 p-3.5 space-y-2"
+            >
+              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                <Mail className="w-3.5 h-3.5 text-cyan-400" />
+                Free 89/100 Rewrite + L6/Staff/EM Prep Checklist
+              </div>
+              <p className="text-[11px] text-slate-400 leading-relaxed">
+                Not interviewing today? Email me this 89/100 rewrite + 6-question L6/Staff/EM prep checklist.
+              </p>
+              <input
+                type="text"
+                tabIndex={-1}
+                autoComplete="off"
+                value={honeypot}
+                onChange={(e) => setHoneypot(e.target.value)}
+                className="hidden"
+                aria-hidden="true"
+              />
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="email"
+                  required
+                  value={leadEmail}
+                  onChange={(e) => setLeadEmail(e.target.value)}
+                  placeholder="you@company.com"
+                  aria-label="Email for rewrite and L6/Staff/EM prep checklist"
+                  className="flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={leadSaving}
+                  className="shrink-0 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition disabled:opacity-60"
+                >
+                  {leadSaving ? 'Saving...' : 'Send Free Checklist'}
+                </button>
+              </div>
+              {leadNotice ? (
+                <p className={`text-[11px] ${leadNotice.ok ? 'text-emerald-300' : 'text-red-300'}`}>{leadNotice.msg}</p>
+              ) : null}
+            </form>
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
               <div className="flex flex-wrap items-center gap-2">

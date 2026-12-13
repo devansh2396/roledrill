@@ -9,6 +9,7 @@
     "test": "node --experimental-strip-types --test tests/core.test.ts"
   },
   "dependencies": {
+    "@vercel/blob": "^2.9.0",
     "lucide-react": "^0.468.0",
     "next": "^15.5.0",
     "react": "^19.0.0",
