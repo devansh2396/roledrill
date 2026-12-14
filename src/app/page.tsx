@@ -27,7 +27,19 @@ export default function HomePage() {
             </Link>
           </div>
         </div>
-        <div className="flex items-center gap-3 self-start">
+        <div className="flex flex-wrap items-center gap-2 self-start">
+          <Link
+            href="/guides"
+            className="rounded-xl border border-slate-800 hover:border-slate-600 px-3 py-2 text-xs font-semibold text-slate-300 transition"
+          >
+            Rubric Guides
+          </Link>
+          <Link
+            href="/partners"
+            className="rounded-xl border border-slate-800 hover:border-slate-600 px-3 py-2 text-xs font-semibold text-slate-300 transition"
+          >
+            Partners (35%)
+          </Link>
           <a
             href="#pricing"
             className="rounded-xl border border-slate-700 hover:border-cyan-400 px-3.5 py-2 text-xs font-semibold text-slate-200 transition"
@@ -99,7 +111,16 @@ export default function HomePage() {
             {SITE_CONFIG.supportEmail}
           </a>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
+          <Link href="/guides" className="hover:text-slate-300">
+            Guides
+          </Link>
+          <Link href="/partners" className="hover:text-slate-300">
+            Partners (35%)
+          </Link>
+          <Link href="/compare/roledrill-vs-chatgpt-voice" className="hover:text-slate-300">
+            vs ChatGPT
+          </Link>
           <Link href="/terms" className="hover:text-slate-300">
             Terms
           </Link>
