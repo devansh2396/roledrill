@@ -43,9 +43,11 @@ export async function GET() {
         ok: true,
         blobConfigured: false,
         externalDrills: 0,
+        externalSamples: 0,
         externalLeads: 0,
         payments: 0,
         latestDrillAt: null,
+        latestSampleAt: null,
         latestLeadAt: null,
         latestPaymentAt: null,
       },
@@ -58,8 +60,9 @@ export async function GET() {
   }
 
   try {
-    const [drills, leads, payments] = await Promise.all([
+    const [drills, samples, leads, payments] = await Promise.all([
       countBlobPrefix('roledrill-drills/external'),
+      countBlobPrefix('roledrill-samples/external'),
       countBlobPrefix('roledrill-leads/external'),
       countBlobPrefix('roledrill-payments'),
     ]);
@@ -69,9 +72,11 @@ export async function GET() {
         ok: true,
         blobConfigured: true,
         externalDrills: drills.count,
+        externalSamples: samples.count,
         externalLeads: leads.count,
         payments: payments.count,
         latestDrillAt: drills.latestAt,
+        latestSampleAt: samples.latestAt,
         latestLeadAt: leads.latestAt,
         latestPaymentAt: payments.latestAt,
       },

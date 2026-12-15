@@ -271,6 +271,16 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
         score: telemetry.baselineScore,
         verdict: telemetry.verdict,
       });
+      void fetch('/api/telemetry/sample', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          kind: 'sample',
+          rubricId: rubric.id,
+          score: telemetry.baselineScore,
+          verdict: telemetry.verdict,
+        }),
+      }).catch(() => {});
       setStatusMessage(
         'Instant demo scored (your 1/1 free personal round is still untouched). Tap "Start Live Mic Drill" or "Type / Paste My Story" above to score YOUR real story.',
       );
@@ -292,7 +302,42 @@ export default function DrillWorkbench({ initialRubricId }: { initialRubricId?: 
     }
     const activeToken = turnstileTokenRef.current;
     if (SITE_CONFIG.turnstileSiteKey && !activeToken && !verifiedTicket) {
-      setStatusMessage('Please wait for or complete the quick Cloudflare Turnstile verification below first.');
+      const telemetry = analyzeInterviewTranscript({
+        transcript: nextTranscript,
+        durationSeconds: nextDuration,
+        pauseGapsMs: nextPauses,
+      });
+      const instantEval = buildDeterministicEvaluation(rubric, telemetry, nextTurn);
+      setPaywallPrompt(null);
+      setEvalResult({
+        score: telemetry.baselineScore,
+        verdict: telemetry.verdict,
+        telemetry,
+        critiqueBullets: instantEval.critiqueBullets,
+        followUpProbe: instantEval.followUpProbe,
+        rewrittenAnswer: instantEval.rewrittenAnswer,
+        evaluatorMode: 'deterministic_fallback',
+        probeAudioDataUrl: null,
+      });
+      captureEvent('roledrill_deterministic_instant', {
+        rubricId: rubric.id,
+        turn: nextTurn,
+        score: telemetry.baselineScore,
+        verdict: telemetry.verdict,
+      });
+      void fetch('/api/telemetry/sample', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          kind: 'deterministic_instant',
+          rubricId: rubric.id,
+          score: telemetry.baselineScore,
+          verdict: telemetry.verdict,
+        }),
+      }).catch(() => {});
+      setStatusMessage(
+        'Instant Bar-Raiser score ready below (your 1/1 free Gemini voice probe is still available once Cloudflare Turnstile finishes verifying).',
+      );
       return;
     }
     setEvaluating(true);
